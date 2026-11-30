@@ -65,7 +65,15 @@ test("capture required screens", async ({ page }) => {
     await page.getByRole("button", { name: back }).click();
   }
   await page.goto("/?authError=provider");
-  await expect(page.getByRole("alert")).toBeVisible();
+  await page.goto("/?authError=provider");
+
+  await expect(
+    page.getByRole("alert").filter({
+      hasText: /external authentication failed/i,
+    })
+  ).toBeVisible();
+
+  await capture("05-authentication-error");
   await capture("05-authentication-error");
   await login(page);
   await page.getByRole("button", { name: "Identity & security" }).click();
