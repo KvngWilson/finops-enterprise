@@ -45,11 +45,15 @@ test("JWT login survives refresh using rotated HttpOnly refresh cookie", async (
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 test("capture required screens", async ({ page }) => {
+  test.setTimeout(120_000)
   await mkdir("screenshots", { recursive: true });
   const capture = async (name: string) => {
     await page.screenshot({
-      path: "screenshots/" + name + ".png",
+      path: `screenshots/${name}.png`,
       fullPage: true,
+      animations: "disabled",
+      caret: "hide",
+      timeout: 10000,
     });
   };
   await page.goto("/");
@@ -78,24 +82,137 @@ test("capture required screens", async ({ page }) => {
   await login(page);
   await page.getByRole("button", { name: "Identity & security" }).click();
   await expect(page.getByText("Identity & access management")).toBeVisible();
-  for (const [tab, name] of [
-    ["profile", "06-profile"],
-    ["security", "07-security-settings"],
-    ["sessions", "08-active-sessions"],
-    ["history", "09-login-history"],
-    ["users", "10-user-management"],
-    ["roles", "11-role-permission-matrix"],
-    ["audit", "12-security-audit"],
-  ]) {
-    await page.getByRole("button", { name: tab, exact: true }).click();
-    await page.waitForLoadState("networkidle");
-    await capture(name);
+  const workspace = page
+    .getByRole("heading", {
+      name: "Identity & access management",
+      exact: true,
+    })
+    .locator("..");
+  const screens = [
+    {
+      tab: "profile",
+      name: "06-profile",
+      ready: workspace.getByRole("button", {
+        name: "Save profile",
+        exact: true,
+      }),
+    },
+    {
+      tab: "security",
+      name: "07-security-settings",
+      ready: workspace.getByRole("heading", {
+        name: "Linked providers",
+        exact: true,
+      }),
+    },
+    {
+      tab: "sessions",
+      name: "08-active-sessions",
+      endpoint: "/api/auth/sessions",
+      ready: workspace.getByRole("cell", {
+        name: "Current",
+        exact: true,
+      }),
+    },
+    {
+      tab: "history",
+      name: "09-login-history",
+      endpoint: "/api/auth/history",
+      ready: workspace.locator("tbody tr").first(),
+    },
+    {
+      tab: "users",
+      name: "10-user-management",
+      endpoint: "/api/users",
+      ready: workspace.getByRole("cell", {
+        name: admin,
+        exact: true,
+      }),
+    },
+    {
+      tab: "roles",
+      name: "11-role-permission-matrix",
+      endpoint: "/api/permissions",
+      ready: workspace.getByRole("cell", {
+        name: "users.read",
+        exact: true,
+      }),
+    },
+    {
+      tab: "audit",
+      name: "12-security-audit",
+      endpoint: "/api/security/audit",
+      ready: workspace.locator("tbody tr").first(),
+    },
+  ];
+  for (const screen of screens) {
+    await test.step(`Capture ${screen.name}`, async () => {
+      const button = workspace.getByRole("button", {
+        name: screen.tab,
+        exact: true,
+      });
+      if (screen.endpoint) {
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname ===
+              screen.endpoint &&
+              response.request().method() === "GET",
+            { timeout: 10000 },
+          ),
+          button.click(),
+        ]);
+        expect(
+          response.ok(),
+          `${screen.endpoint} returned ${response.status()}`,
+        ).toBeTruthy();
+      } else {
+        await button.click();
+      }
+      await expect(screen.ready).toBeVisible({
+        timeout: 10000,
+      });
+      await capture(screen.name);
+    });
   }
-  await page.getByRole("button", { name: "users", exact: true }).click();
-  await page.waitForLoadState("networkidle");
+  // Return to user management.
+  await workspace.getByRole("button", {
+    name: "users",
+    exact: true,
+  }).click();
+  await expect(
+    workspace.getByRole("heading", {
+      name: "Create / invite user",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    workspace.getByRole("cell", {
+      name: admin,
+      exact: true,
+    }),
+  ).toBeVisible({ timeout: 10000 });
   await capture("13-create-user");
-  const edit = page.getByRole("button", { name: "View / edit" }).first();
+  // Open the administrator's user details.
+  const edit = workspace
+    .getByRole("row")
+    .filter({
+      has: workspace.getByRole("cell", {
+        name: admin,
+        exact: true,
+      }),
+    })
+    .getByRole("button", {
+      name: "View / edit",
+      exact: true,
+    });
   await expect(edit).toBeVisible();
   await edit.click();
+  await expect(
+    workspace.getByRole("heading", {
+      name: "Edit user",
+      exact: true,
+    }),
+  ).toBeVisible();
   await capture("14-user-details-edit");
 });
