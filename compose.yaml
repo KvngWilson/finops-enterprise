@@ -59,8 +59,16 @@ services:
         condition: service_healthy
   mailpit:
     image: axllent/mailpit:v1.27
-    profiles: ["mail"]
-    ports: ["127.0.0.1:8025:8025"]
+    restart: unless-stopped
+    profiles:
+      - mail
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_DATABASE: /data/mailpit.db
+    volumes:
+      - mailpit_data:/data
   keycloak-db:
     image: postgres:16-alpine
     environment:
@@ -90,12 +98,9 @@ services:
     ports: ["8081:8080"]
     volumes: ["./keycloak/finops-enterprise-realm.json:/opt/keycloak/data/import/finops-enterprise-realm.json:ro"]
     depends_on:
-      mailpit:
-    image: axllent/mailpit:v1.27
-    profiles: ["mail"]
-    ports: ["127.0.0.1:8025:8025"]
-  keycloak-db:
+      keycloak-db:
         condition: service_healthy
 volumes:
   mongodb_data:
   keycloak_data:
+  mailpit_data:
