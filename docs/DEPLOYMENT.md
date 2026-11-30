@@ -21,18 +21,6 @@ Use Docker with Compose v2 and sufficient resources to run MongoDB, PostgreSQL, 
 
 The Compose file sets `MONGODB_URI`, `MONGODB_DATABASE`, `KEYCLOAK_INTERNAL_URL`, `FRONTEND_ORIGIN` and API port internally. Keep independent secret values in a local ignored file; do not print rendered Compose configuration or commit real credentials.
 
-### Current Compose blocker
-
-The reviewed `main` branch contains a malformed service fragment under the `keycloak` service, including a duplicated `keycloak-db` mapping. Remove the misplaced Mailpit fragment and replace the final Keycloak dependency block with:
-
-```yaml
-    depends_on:
-      keycloak-db:
-        condition: service_healthy
-```
-
-Keep the existing standalone `mailpit` and `keycloak-db` services above it, plus the top-level volume declarations. If the configuration has already been repaired in your checkout, no change is necessary. Confirm with `docker compose config --quiet` before building.
-
 ## Startup and health
 
 ```bash

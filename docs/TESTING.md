@@ -52,12 +52,6 @@ A recommended GitHub Actions pipeline should run on push, pull request and manua
 
 Use `.github/workflows/ci.yml` if the workflow has been installed. Do not add a passing status badge until a real run exists. Google consent and full interactive Keycloak login still need separate validation unless deliberately covered by a provider test suite.
 
-## Last recorded verification
-
-The committed `TEST-RESULTS.txt` reports 21 backend tests: 18 passed, 0 failed and 3 skipped. The skipped scenarios cover the MongoDB financial, approval and security integration suites. Backend syntax checks and TypeScript transpilation were recorded, but not full frontend typecheck/build. The report does not establish successful container startup, provider callbacks, SMTP, browser tests or screenshot generation. The reviewed Compose file also contains a deployment blocker (see [Deployment](DEPLOYMENT.md#current-compose-blocker)).
-
-This documentation update did not execute the tests. Replace historical evidence with a fresh, dated test report after running the corrected stack; preserve the distinction between skipped and passed tests.
-
 ## Portfolio evidence checklist
 
 | Evidence | Acceptance |
