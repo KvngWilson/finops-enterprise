@@ -45,7 +45,7 @@ test("JWT login survives refresh using rotated HttpOnly refresh cookie", async (
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 test("capture required screens", async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(120_000);
   await mkdir("screenshots", { recursive: true });
   const capture = async (name: string) => {
     await page.screenshot({
@@ -65,19 +65,17 @@ test("capture required screens", async ({ page }) => {
     ["Reset password", "Back to sign in", "04-reset-password"],
   ]) {
     await page.getByRole("button", { name: button, exact: true }).click();
+    await expect(page.getByRole("button", { name: back, exact: true })).toBeVisible();
     await capture(name);
-    await page.getByRole("button", { name: back }).click();
+    await page.getByRole("button", { name: back, exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   }
   await page.goto("/?authError=provider");
-  await page.goto("/?authError=provider");
-
   await expect(
     page.getByRole("alert").filter({
       hasText: /external authentication failed/i,
-    })
+    }),
   ).toBeVisible();
-
-  await capture("05-authentication-error");
   await capture("05-authentication-error");
   await login(page);
   await page.getByRole("button", { name: "Identity & security" }).click();
@@ -145,6 +143,7 @@ test("capture required screens", async ({ page }) => {
       ready: workspace.locator("tbody tr").first(),
     },
   ];
+  // Capture each security tab once, waiting for its own data and UI.
   for (const screen of screens) {
     await test.step(`Capture ${screen.name}`, async () => {
       const button = workspace.getByRole("button", {
@@ -155,10 +154,9 @@ test("capture required screens", async ({ page }) => {
         const [response] = await Promise.all([
           page.waitForResponse(
             (response) =>
-              new URL(response.url()).pathname ===
-              screen.endpoint &&
+              new URL(response.url()).pathname === screen.endpoint &&
               response.request().method() === "GET",
-            { timeout: 10000 },
+            { timeout: 10_000 },
           ),
           button.click(),
         ]);
@@ -169,50 +167,55 @@ test("capture required screens", async ({ page }) => {
       } else {
         await button.click();
       }
-      await expect(screen.ready).toBeVisible({
-        timeout: 10000,
-      });
+      await expect(screen.ready).toBeVisible({ timeout: 10_000 });
       await capture(screen.name);
     });
   }
-  // Return to user management.
-  await workspace.getByRole("button", {
-    name: "users",
-    exact: true,
-  }).click();
-  await expect(
-    workspace.getByRole("heading", {
-      name: "Create / invite user",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    workspace.getByRole("cell", {
-      name: admin,
-      exact: true,
-    }),
-  ).toBeVisible({ timeout: 10000 });
-  await capture("13-create-user");
-  // Open the administrator's user details.
-  const edit = workspace
-    .getByRole("row")
-    .filter({
-      has: workspace.getByRole("cell", {
-        name: admin,
+  // Capture user creation and editing once, after all seven tabs.
+  await test.step("Capture user creation and editing screens", async () => {
+    await workspace
+      .getByRole("button", {
+        name: "users",
+        exact: true,
+      })
+      .click();
+    await expect(
+      workspace.getByRole("heading", {
+        name: "Create / invite user",
         exact: true,
       }),
-    })
-    .getByRole("button", {
+    ).toBeVisible();
+    const adminRow = workspace
+      .getByRole("row")
+      .filter({
+        has: page.getByRole("cell", {
+          name: admin,
+          exact: true,
+        }),
+      });
+    await expect(
+      adminRow,
+      `Expected exactly one user with email ${admin}`,
+    ).toHaveCount(1, {
+      timeout: 10000,
+    });
+    await expect(adminRow).toBeVisible();
+    await capture("13-create-user");
+    const editButton = adminRow.getByRole("button", {
       name: "View / edit",
       exact: true,
     });
-  await expect(edit).toBeVisible();
-  await edit.click();
-  await expect(
-    workspace.getByRole("heading", {
-      name: "Edit user",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await capture("14-user-details-edit");
+    await expect(editButton).toBeVisible();
+    await expect(editButton).toBeEnabled();
+    await editButton.click();
+    await expect(
+      workspace.getByRole("heading", {
+        name: "Edit user",
+        exact: true,
+      }),
+    ).toBeVisible({
+      timeout: 10000,
+    });
+    await capture("14-user-details-edit");
+  });
 });
