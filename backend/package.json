@@ -8,14 +8,14 @@
     "migrate": "node src/migrate.js"
   },
   "dependencies": {
-    "express": "^5.1.0",
-    "mongodb": "^6.20.0",
-    "cors": "^2.8.5",
-    "express-session": "^1.18.1",
     "connect-mongo": "^5.1.0",
-    "jose": "^6.0.0",
     "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
     "express-rate-limit": "^7.5.0",
-    "nodemailer": "^7.0.0"
+    "express-session": "^1.18.1",
+    "jose": "^6.0.0",
+    "mongodb": "^6.20.0",
+    "nodemailer": "^10.6.1"
   }
 }
