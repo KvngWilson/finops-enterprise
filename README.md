@@ -1,94 +1,169 @@
-# FinOps Enterprise — Assignment 4
+# FinOps Enterprise
 
-Incremental release based on the delivered Assignment 3 Next.js/Express/MongoDB application. Assignment 1–3 business data, migration utility, transaction engine, risk scoring, policy versioning, and sequential approval services remain in place. Assignment 4 adds authenticated identities, role and ownership enforcement, session/JWT/OIDC flows, security administration, audit history, and Keycloak deployment. See [incremental changes](docs/ASSIGNMENT4.md), [demonstration plan](docs/DEMONSTRATION.md), and [previous release documentation](docs/ASSIGNMENT3-BASELINE.md) (historical instructions only).
+**Financial operations, risk governance, and identity management in one platform.**
 
-## Run from the existing Assignment 3 repository
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs) ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black) ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white) ![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white) ![MongoDB](https://img.shields.io/badge/MongoDB-7-47A248?logo=mongodb&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-Back up existing MongoDB data and apply the supplied patch from the project root:
+FinOps Enterprise is a full-stack reference implementation of a financial operations platform for a fictional banking environment. It brings client and account administration, internal transfers, risk assessment, staged approvals, and security administration into a unified application.
 
-```sh
-git apply --check assignment3-to-assignment4.patch
-git apply assignment3-to-assignment4.patch
+The project explores three engineering priorities: **financial consistency**, **separation of duties**, and **identity-aware access control**. It is intended for technical evaluation and demonstration with synthetic data, not live banking operations.
+
+[Features](#features) · [Architecture](#architecture) · [Quick start](#quick-start) · [Documentation](#documentation) · [Verification](#verification)
+
+## Features
+
+| Domain | Capabilities |
+| --- | --- |
+| Financial operations | Client directory, account creation, transfer initiation and processing, transaction history and operational dashboards |
+| Transaction integrity | Integer minor-unit amounts, atomic debit/credit, idempotent initiation, concurrency-safe processing and terminal outcomes |
+| Risk governance | Deterministic scoring, versioned risk policies, assessment evidence and assigned investigation cases |
+| Approval management | Risk-dependent review stages, escalation, distinct reviewers and decision history |
+| Authentication | Server-side sessions, RS256 JWTs with refresh rotation, Keycloak and Google OpenID Connect |
+| Authorization | Eight predefined roles, custom permissions, customer resource ownership and backend enforcement |
+| Identity administration | User invitations, account status, password resets, provider linking, session revocation and login history |
+| Security auditing | Searchable authentication and authorization events; append-only application API |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser] -->|HTTP :3128| NGINX[NGINX]
+    NGINX -->|UI| UI[Next.js / React]
+    NGINX -->|/api/*| API[Express API]
+    API --> Security[Identity and authorization]
+    API --> Finance[Transfers, risk and approvals]
+    Security --> DB[(MongoDB replica set)]
+    Finance --> DB
+    Migration[Migration job] --> DB
+    Browser <-->|OIDC redirects| KC[Keycloak :8081]
+    Security <-->|Token exchange| KC
+    KC --> PG[(PostgreSQL)]
+    Browser <-->|OIDC redirects| Google[Google]
+    Security <-->|Token exchange| Google
 ```
 
-The patch targets the exact previously delivered Assignment 3 release, not an arbitrary GitHub branch. Alternatively extract the full archive. Preserve the original Docker Compose project name and its named volume. Never use `docker compose down -v` during upgrade. The previous demo data remains in `backend/data/`; if you supplied the original A1 dataset earlier, keep that version instead.
+The browser uses a common origin for application and API traffic. MongoDB is the runtime store for financial and application identity data; PostgreSQL is dedicated to Keycloak. A single-node replica set enables MongoDB transactions for development, not high availability.
 
-Prerequisites: Docker Engine/Desktop with Compose v2, Node.js 22 and npm for optional local tests, internet access for dependency/image installation, a Google OAuth client and (optionally) SMTP credentials. No external credentials are included.
+### Financial workflow
 
-```sh
+A customer initiates an authorized transfer. The service captures a risk assessment, creates a review workflow when necessary, and leaves the transfer pending until it is eligible for processing. An authorized Manager executes the transfer; business validation determines whether it completes or is rejected. Approval alone does not move funds.
+
+| Risk score | Level | Review sequence |
+| --- | --- | --- |
+| 0–24 | Low | None |
+| 25–49 | Medium | Operations Reviewer |
+| 50–74 | High | Operations Reviewer → Senior Reviewer |
+| 75–100 | Critical | Senior Reviewer → Compliance Reviewer |
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Web application | Next.js 16, React 19, TypeScript 5.9 |
+| API | Node.js 22, Express 5, ES modules |
+| Application persistence | MongoDB 7, official Node.js driver |
+| Identity | Express sessions, connect-mongo, JOSE, Keycloak 26.4, Google OIDC |
+| Identity provider database | PostgreSQL 16 |
+| Networking and deployment | NGINX, Docker Compose |
+| Verification | Node.js test runner, Vitest, React Testing Library, Playwright |
+
+## Quick start
+
+### Prerequisites
+
+- Git and Docker Engine or Docker Desktop with Compose v2.
+- Node.js 22 and npm for local frontend and backend tooling.
+- Google OAuth credentials only if testing Google sign-in.
+
+```bash
+git clone https://github.com/KvngWilson/finops-enterprise.git
+cd finops-enterprise
 cp .env.example .env
-# Edit .env and provide strong unique secrets for all four required password/secret fields.
+```
+
+Set the four required secrets in `.env`: `BOOTSTRAP_ADMIN_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_DB_PASSWORD` and `KEYCLOAK_CLIENT_SECRET`. Generate independent values; for example, run `openssl rand -hex 32` separately for each one. Never commit `.env`.
+
+```bash
+docker compose config --quiet
 docker compose up --build -d
 docker compose ps -a
-docker compose logs -f backend keycloak
 ```
 
-Application: **http://localhost:3128**. Keycloak admin console: **http://localhost:8081/admin/**. Health endpoint: `http://localhost:3128/api/v1/health`. Backend and application MongoDB remain private to the Compose network. The migration container exiting successfully is expected.
+**Current deployment note:** if the Compose validator reports duplicate service keys or an invalid Keycloak dependency, see the correction in [Deployment](docs/DEPLOYMENT.md#current-compose-blocker) before starting the stack.
 
-To use the same existing MongoDB volume from a renamed directory, use `docker compose -p <original-project-name> up --build -d` and the same project name for all commands. Compose creates a separate Keycloak PostgreSQL volume; it does not replace the MongoDB database.
+| Endpoint | Address |
+| --- | --- |
+| Application | [http://localhost:3128](http://localhost:3128) |
+| API health | [http://localhost:3128/api/v1/health](http://localhost:3128/api/v1/health) |
+| Keycloak administration | [http://localhost:8081/admin/](http://localhost:8081/admin/) |
+| Local mail viewer (optional profile) | [http://localhost:8025](http://localhost:8025) |
 
-## Environment
+Sign in with the configured bootstrap administrator, create role-specific test users and associate customer users with existing client records. Use [Identity setup](docs/IDENTITY.md) for Keycloak, Google and email configuration, then follow the [product walkthrough](docs/WALKTHROUGH.md).
 
-| Variable | Purpose |
-|---|---|
-| `PUBLIC_ORIGIN` | Exact browser origin, default `http://localhost:3128` (no trailing slash) |
-| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | Create the first internal System Administrator, insert-only; does not reset an existing password |
-| `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD` | Initial Keycloak administrator; separate from application administrator |
-| `KEYCLOAK_DB_PASSWORD` | PostgreSQL password for Keycloak |
-| `KEYCLOAK_CLIENT_SECRET` | Shared confidential OIDC client secret; must match imported client |
-| `KEYCLOAK_PUBLIC_URL` | Browser-reachable Keycloak origin, default `http://localhost:8081` |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Create a Google Web application OIDC client and supply its credentials |
-| `SMTP_URL`, `SMTP_FROM` | SMTP transport for password-reset and invitation delivery |
+Stop the stack without deleting persisted data:
 
-Example secret generation (run separately for each secret): `openssl rand -hex 32`. Keep `.env` and any Postman environment containing credentials out of Git. For localhost HTTP, cookie Secure is off; it is on when `PUBLIC_ORIGIN` uses HTTPS. Keycloak is explicitly deployed in development mode for local coursework, not production.
+```bash
+docker compose down
+```
 
-For local email testing without external SMTP, set `SMTP_URL=smtp://mailpit:1025` and `SMTP_FROM=finops@example.test`, then start `docker compose --profile mail up --build -d`. Visit http://localhost:8025 to inspect reset/invitation mail. Mailpit is a development-only optional service; never expose it publicly.
+## Repository structure
 
-## First login and user setup
+```text
+finops-enterprise/
+├── backend/          # Express API, domain logic, security, data and tests
+├── frontend/         # Next.js application, component and browser tests
+├── docs/             # Architecture and operational guides
+├── keycloak/         # Realm and client configuration
+├── nginx/            # Reverse proxy configuration
+├── postman/          # API request collection
+├── scripts/          # Data import utilities
+├── .env.example      # Environment template
+└── compose.yaml      # Local service orchestration
+```
 
-Sign in with the configured internal bootstrap admin using Session or JWT mode. Open **Identity & security → users**. Create users with each required role. An initial password activates the user; leaving it blank creates a Pending account and a one-time invitation link. Send the link privately or use SMTP. Customers must be assigned an existing `clientId` (visible in the client directory); every account and transaction request is scoped by that identifier. Create a separate Manager, Operations Reviewer, Senior Reviewer, Compliance Reviewer, Risk Analyst and Auditor for demonstration. Sign in with each account rather than selecting simulated actors.
+## Documentation
 
-## Keycloak setup
+| Guide | Focus |
+| --- | --- |
+| [Architecture](docs/ARCHITECTURE.md) | Components, persistence, transaction semantics and design trade-offs |
+| [Deployment](docs/DEPLOYMENT.md) | Environment configuration, lifecycle, health and troubleshooting |
+| [Identity setup](docs/IDENTITY.md) | Local users, Keycloak, Google, linking and mail delivery |
+| [Security model](docs/SECURITY.md) | Authentication, RBAC, resource scope, auditing and limitations |
+| [API reference](docs/API.md) | Financial, risk, identity and administration endpoints |
+| [Testing and CI](docs/TESTING.md) | Unit, integration, browser tests and verification status |
+| [Product walkthrough](docs/WALKTHROUGH.md) | Reproducible workflows for a technical demonstration |
+| [Roadmap](docs/ROADMAP.md) | Prioritized reliability and production-hardening work |
+| [Contributing](CONTRIBUTING.md) | Development and review conventions |
+| [Security reporting](SECURITY.md) | Responsible disclosure and safe handling of data |
 
-1. Wait for Keycloak startup, log into its administrator console, select `finops-enterprise` realm.
-2. Verify the `finops-web` OpenID Connect client uses client authentication, Standard Flow enabled, Direct Access Grants disabled, PKCE S256, and exact redirect URI `http://localhost:3128/api/auth/keycloak/callback`. The imported client secret must equal `KEYCLOAK_CLIENT_SECRET`. Import uses environment placeholders in `keycloak/finops-enterprise-realm.json`.
-3. Create an employee in Keycloak and assign credentials (not temporary if you want a direct demo). The internal account must be created separately in FinOps with appropriate permissions.
-4. Sign into the internal account using Session mode. Open **Identity & security → security → Link keycloak**. Authenticate at Keycloak and complete the callback. This proves possession of the external identity and securely binds its subject to the existing internal account. It does not grant external roles.
-5. Sign out of FinOps. Choose Continue with Keycloak and verify the same internal ID and roles. Application logout revokes the FinOps session only; the user's Keycloak SSO session can remain active. To test fresh credential entry, log out of Keycloak through its account console or use a private browser.
-6. If realm import is skipped because the realm already exists, verify or update its client configuration manually. The Keycloak issuer must be exactly `$KEYCLOAK_PUBLIC_URL/realms/finops-enterprise`; the backend uses the private `keycloak:8080` token/JWKS endpoints with dynamic backchannel enabled.
+## Verification
 
-References: https://www.keycloak.org/server/importExport and https://www.keycloak.org/server/hostname.
+With Docker running, execute the backend suites, including the replica-set integration tests:
 
-## Google setup
+```bash
+docker compose exec -T -e RUN_INTEGRATION=1 backend npm test
+```
 
-In Google Cloud Console configure the consent screen and a Web application OAuth client. Register exactly `http://localhost:3128/api/auth/google/callback` as an authorized redirect URI. Add your testing Google accounts as test users if the consent screen is in testing mode. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, restart the backend (`docker compose up -d --force-recreate backend`). Sign in with a local internal account in Session mode and link Google from its security settings. Sign out of FinOps and use Continue with Google. The same internal user must be resolved. Unknown/unlinked subjects cannot log in; matching email is never enough. FinOps logout does not log the person out of Google itself.
+From `frontend/`, install dependencies (`npm ci` if a lockfile exists, otherwise `npm install`) and run:
 
-## API and authorization
-
-New endpoints use `/api/auth`, `/api/users`, `/api/roles`, `/api/permissions`, `/api/security/audit` and `/api/risk-cases`. Existing business routes stay under `/api/v1`; only health is publicly accessible. For cookies, send the `X-CSRF-Token` obtained from session login or `/api/auth/me` on mutations. For JWT, send `Authorization: Bearer <access token>`; use the HttpOnly refresh cookie and rotate at `/api/auth/jwt/refresh`. All methods resolve the same internal user, check current status and obtain permissions from MongoDB. See [API and role details](docs/ASSIGNMENT4.md) and [Postman collection](postman/FinOps-Assignment4.postman_collection.json).
-
-## Automated verification
-
-```sh
-# Built-in domain/security unit tests and database integration suites.
-docker compose exec backend npm test
-docker compose exec -e RUN_INTEGRATION=1 backend npm test
-# Frontend component tests, full type checking, and browser tests from host:
-cd frontend
-npm install
+```bash
 npm run typecheck
 npm test
+npm run build
 npx playwright install chromium
-# In the host shell, export BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD
-# with the values used in .env (avoid copying real passwords into command history).
 npm run test:e2e
-npm run screenshots
 ```
 
-The browser suite uses a running localhost deployment and creates PNG files in `frontend/screenshots/`. Only commit screenshots from test accounts, with no secrets or personal data. Actual runtime screenshots were not captured in the build environment. The supplied `pages.zip` and `mockups.zip` are visual references, not evidence of a running application. The new UI follows the existing A3 shell and incorporates directory filters, counts, profile/provider/session/history views, role matrix and audit views; it is not a pixel-identical reproduction of the mockups.
+Browser tests require the running application and the bootstrap administrator credentials in the host test environment. The [testing guide](docs/TESTING.md) explains evidence collection and the difference between implemented functionality and verified behavior.
 
-## Verification status and known limitations
+The existing committed report records 18 passing backend tests and three skipped integration tests. A fresh full-stack run is still needed; no live provider-login or deployment success is claimed here.
 
-See `TEST-RESULTS.txt`. Only dependency-free Node unit tests and static syntax/configuration checks were executed. npm registry DNS resolution failed; Docker and MongoDB replica set are not available in the build environment, so full Next.js type checking/build, Express/MongoDB integration, Keycloak realm import, real provider callbacks, SMTP delivery and browser tests remain unverified. The source provides the implementations and reproducible test instructions, not a claim of live acceptance. No private GitHub commit was made.
+## Operational scope
 
-This is a coursework environment: MongoDB is internal but lacks production authentication in the inherited configuration; signing keys and session secrets are persisted in MongoDB for restart stability, not a production key vault; audit records are append-only via the API rather than protected against an administrator with direct database write access. HTTP/Keycloak development mode are not appropriate for production. Add TLS termination, key management, authenticated MongoDB replica set, backup/recovery, restricted DB service accounts, distributed rate limits, and monitoring before Assignment 5 production-readiness work. The inherited single-bank dataset has no organization/tenant field; staff read permissions operate across that bank, while customers are strictly scoped to their linked client. No automatic identity mapping is performed for legacy simulated reviewer IDs; historical decisions remain historical and should be reconciled administratively before completing live pre-upgrade review workflows.
+This is a local-development reference implementation. It is not a regulated banking product, a payment processor, a production-certified security system or a multi-tenant SaaS platform. It uses synthetic data and does not connect to real payment rails. Production deployment would require substantial infrastructure and security controls; see the [roadmap](docs/ROADMAP.md).
+
+## Maintainer
+
+[KvngWilson](https://github.com/KvngWilson)
+
+No software license has been declared in the reviewed repository. Do not assume that public availability grants redistribution rights.
