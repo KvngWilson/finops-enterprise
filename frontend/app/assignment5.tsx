@@ -292,6 +292,8 @@ export function Filters({
   return (
     <form
       className="panel filters a5-filters"
+      aria-label="Report filters"
+      data-testid="report-filters"
       onSubmit={(e) => {
         e.preventDefault();
         onApply();
@@ -309,25 +311,39 @@ export function Filters({
               {human(k)}
               {options ? (
                 <select
-                  value={values[k] || ""}
-                  onChange={(e) => onChange({ ...values, [k]: e.target.value })}
+                    name={k}
+                    aria-label={human(k)}
+                    data-testid={`report-filter-${k}`}
+                    value={values[k] || ""}
+                    onChange={(e) =>
+                        onChange({ ...values, [k]: e.target.value })
+                    }
                 >
                   <option value="">All</option>
                   {options.map((o) => (
-                    <option key={o}>{o}</option>
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
                   ))}
                 </select>
               ) : (
                 <input
-                  type={["from", "to"].includes(k) ? "date" : "text"}
-                  value={values[k] || ""}
-                  onChange={(e) => onChange({ ...values, [k]: e.target.value })}
+                    name={k}
+                    aria-label={human(k)}
+                    data-testid={`report-filter-${k}`}
+                    type={["from", "to"].includes(k) ? "date" : "text"}
+                    value={values[k] || ""}
+                    onChange={(e) =>
+                        onChange({ ...values, [k]: e.target.value })
+                    }
                 />
               )}
             </label>
           );
         })}
-      <button type="submit">Apply filters</button>
+      <button type="submit" data-testid="apply-filters">
+        Apply filters
+      </button>
       <button
         type="button"
         className="secondary"

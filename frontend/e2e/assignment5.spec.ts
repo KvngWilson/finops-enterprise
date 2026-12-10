@@ -113,7 +113,6 @@ test('capture required screens - Assignment 5 integration and reports', async ({
         managerResponse.status(),
         'Failed to create temporary Manager account'
     ).toBe(201);
-    expect((await request.post('/api/users', { headers: { Authorization: `Bearer ${accessToken}` }, data: { email: manager, firstName: 'Assignment', lastName: 'Manager', roles: ['Manager'], password } })).status()).toBe(201);
     await login(page, admin, password!);
     await page.getByRole('button', { name: 'Integration Management', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Integration Overview' })).toBeVisible();
@@ -143,11 +142,57 @@ test('capture required screens - Assignment 5 integration and reports', async ({
         await expect(page.getByRole('heading', { name: 'Monthly activity' })).toBeVisible();
         await capture(n + '-' + name.toLowerCase().replace(' ', '-'));
     }
-    await page.getByRole('button', { name: 'Financial Report', exact: true }).click();
-    await page.getByLabel('Currency', { exact: true }).selectOption('CAD');
-    await page.getByRole('button', { name: 'Apply filters' }).click();
-    await expect(page.getByRole('heading', { name: 'Monthly activity' })).toBeVisible();
+    await page.getByRole('button', {
+        name: 'Financial Report',
+        exact: true
+    }).click();
+
+    await expect(
+        page.getByRole('heading', {
+            name: 'Financial Report',
+            exact: true
+        })
+    ).toBeVisible();
+
+    const filters = page.getByTestId('report-filters');
+
+    await expect(filters).toBeVisible({
+        timeout: 10000
+    });
+
+    const currencyFilter = filters.getByTestId(
+        'report-filter-currency'
+    );
+
+    await expect(currencyFilter).toBeVisible({
+        timeout: 10000
+    });
+
+    await currencyFilter.selectOption({
+        value: 'CAD'
+    });
+
+    await expect(currencyFilter).toHaveValue('CAD');
+
+    await filters.getByRole('button', {
+        name: 'Apply filters',
+        exact: true
+    }).click();
+
+    await expect(
+        page.getByRole('heading', {
+            name: 'Monthly activity'
+        })
+    ).toBeVisible();
+
     const download = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Export CSV' }).click();
-    expect((await download).suggestedFilename()).toBe('financial-report.csv');
+
+    await page.getByRole('button', {
+        name: 'Export CSV',
+        exact: true
+    }).click();
+
+    expect(
+        (await download).suggestedFilename()
+    ).toBe('financial-report.csv');
 });

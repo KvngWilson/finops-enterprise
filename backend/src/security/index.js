@@ -330,25 +330,48 @@ export async function initializeSecurity() {
     const e = email(
       process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@finops.example",
     );
-    await users.updateOne(
-      { email: e },
-      {
-        $setOnInsert: {
-          _id: randomUUID(),
-          email: e,
-          firstName: "System",
-          lastName: "Administrator",
-          passwordHash: await hashPassword(
-            process.env.BOOTSTRAP_ADMIN_PASSWORD,
-          ),
-          roles: ["System Administrator"],
-          status: "Active",
-          createdAt: now(),
-          updatedAt: now(),
-        },
-      },
-      { upsert: true },
+    const existingAdmin = await users.findOne(
+        { email: e },
+        { projection: { _id: 1 } }
     );
+
+    if (!existingAdmin) {
+        const bootstrapPassword =
+            process.env.BOOTSTRAP_ADMIN_PASSWORD;
+
+        if (
+            typeof bootstrapPassword !== "string" ||
+            bootstrapPassword.length < 12 ||
+            bootstrapPassword.length > 128
+        ) {
+            throw new Error(
+                "BOOTSTRAP_ADMIN_PASSWORD must contain " +
+                "12–128 characters when creating an administrator."
+            );
+        }
+
+        const passwordHash = await hashPassword(
+            bootstrapPassword
+        );
+
+        await users.updateOne(
+            { email: e },
+            {
+                $setOnInsert: {
+                    _id: randomUUID(),
+                    email: e,
+                    firstName: "System",
+                    lastName: "Administrator",
+                    passwordHash,
+                    roles: ["System Administrator"],
+                    status: "Active",
+                    createdAt: now(),
+                    updatedAt: now()
+                }
+            },
+            { upsert: true }
+        );
+    }
   }
 }
 function providerConfig(p) {
