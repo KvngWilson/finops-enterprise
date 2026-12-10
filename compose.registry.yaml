@@ -1,0 +1,13 @@
+services:
+  backend:
+    image: ${IMAGE_BASE:?Set registry image base}/backend:${RELEASE:?Set release SHA}
+    build: !reset null
+  migrate:
+    image: ${IMAGE_BASE:?Set registry image base}/backend:${RELEASE:?Set release SHA}
+    build: !reset null
+  frontend:
+    image: ${IMAGE_BASE:?Set registry image base}/frontend:${RELEASE:?Set release SHA}
+    build: !reset null
+  external-service:
+    image: ${IMAGE_BASE:?Set registry image base}/external-service:${RELEASE:?Set release SHA}
+    build: !reset null

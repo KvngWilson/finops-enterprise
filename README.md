@@ -167,3 +167,9 @@ This is a local-development reference implementation. It is not a regulated bank
 [KvngWilson](https://github.com/KvngWilson)
 
 No software license has been declared in the reviewed repository. Do not assume that public availability grants redistribution rights.
+
+## Assignment 5 — Financial service integration and reporting
+
+Release 5 extends the existing portal with a Dockerized simulated financial service, risk-gated idempotent dispatch, Integration Management, six permission-scoped MongoDB reports, CSV/PDF downloads, dashboard analytics and a GHCR/self-hosted deployment workflow. Read [Assignment 5 technical, integration, user and deployment guide](docs/ASSIGNMENT5.md) and [API reference](docs/API.md). Existing startup command and frontend port remain `docker compose up --build -d` and `http://localhost:3128`.
+
+Run portable Assignment 5 tests with `node --test backend/test/assignment5-unit.test.js external-service/server.test.js`. Full regression and screenshot instructions are in the guide; full-stack verification is pending a real deployment.

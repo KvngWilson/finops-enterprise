@@ -1,3 +1,5 @@
+import { mountIntegrations } from "./routes/integrations.js";
+import { mountReports } from "./routes/reports.js";
 import {
   mountSecurity,
   protectBusiness,
@@ -27,7 +29,7 @@ const find = async (c, key, value) => {
   return r;
 };
 function publicTx(t) {
-  const { _id, requestHash, idempotencyKey, ...rest } = t;
+  const { _id, requestHash, idempotencyKey, externalLease, externalLeaseUntil, ...rest } = t;
   return rest;
 }
 async function list(c, q, filter, sort, transform = (x) => x) {
@@ -97,12 +99,15 @@ export function createApp() {
   mountSecurity(app);
   const r = express.Router();
   app.use("/api/v1", r);
+  app.use("/api", (req,res,next) => /^\/(integrations|reports)(?:\/|$)/.test(req.path) ? r(req,res,next) : next());
   r.use(protectBusiness);
   r.use((req, res, next) => {
     if (Object.values(req.query).some((v) => typeof v !== "string"))
       fail(400, "VALIDATION", "Query parameters must be scalar strings");
     next();
   });
+  mountIntegrations(r);
+  mountReports(r);
   const send = (res, data, status = 200) => res.status(status).json({ data });
   r.get("/health", async (req, res) => {
     await db.command({ ping: 1 });

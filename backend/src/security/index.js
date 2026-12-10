@@ -1096,6 +1096,17 @@ export async function protectBusiness(req, res, next) {
     req.customerId = own ? req.user.customerId : null;
     if (own && !req.customerId) return deny(req);
     if (path === "/metadata" && read) return next();
+    if(path.startsWith('/reports/')) {
+      const m=path.match(/^\/reports\/(overview|financial|transactions|clients|risk|approvals|integrations)(?:\/export)?$/);
+      if(!read||!m||(own&&!['overview','financial','transactions'].includes(m[1]))||!has(req,'reports.'+m[1]))return deny(req);
+      return next();
+    }
+    if(path.startsWith('/integrations/')){
+      if(own)return deny(req);
+      const permission=path==='/integrations/configuration'?'integrations.configure':path==='/integrations/test'?'integrations.test':path.startsWith('/integrations/verify-')?'integrations.verify':read?'integrations.read':null;
+      if(!permission||!has(req,permission))return deny(req);return next();
+    }
+
     if (
       path === "/workflow-actors" &&
       read &&

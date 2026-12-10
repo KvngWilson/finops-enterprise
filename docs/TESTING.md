@@ -64,3 +64,7 @@ Use `.github/workflows/ci.yml` if the workflow has been installed. Do not add a 
 | Restart smoke test | Existing transactions and identities retained |
 
 See [Walkthrough](WALKTHROUGH.md) for a reproducible manual verification sequence.
+
+## Assignment 5
+
+See [Assignment 5 technical, integration, testing, deployment and user guide](ASSIGNMENT5.md) for the new financial service, reporting, exports, RBAC and verification instructions.

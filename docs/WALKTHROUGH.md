@@ -51,3 +51,7 @@ Create both successful and failed login events, revoke a session and modify a te
 Capture real UI views after the stack is running: management dashboard, customer accounts, transaction history/detail, risk assessment, approval queue, sign-in, user management, permission matrix, session management and security audit. Include captions describing which authenticated role is shown. Use `npm run screenshots` in `frontend/` as a starting point, then review and select representative captures. Do not publish mockups as working UI or expose secrets in screenshots.
 
 Record actual outcomes rather than assuming expected results are observed. See [Testing](TESTING.md).
+
+## Assignment 5
+
+See [Assignment 5 technical, integration, testing, deployment and user guide](ASSIGNMENT5.md) for the new financial service, reporting, exports, RBAC and verification instructions.

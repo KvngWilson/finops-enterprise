@@ -56,3 +56,7 @@ Before changing data schemas or authentication configuration, take tested backup
 ## Deployment boundary
 
 This configuration is for local testing. Do not expose it to the internet or load real customer information. Keycloak runs in development mode, MongoDB uses an unauthenticated internal replica set, and the current deployment does not provide TLS, high availability, production key management or tested disaster recovery. See [Roadmap](ROADMAP.md) before planning a public environment.
+
+## Assignment 5
+
+See [Assignment 5 technical, integration, testing, deployment and user guide](ASSIGNMENT5.md) for the new financial service, reporting, exports, RBAC and verification instructions.

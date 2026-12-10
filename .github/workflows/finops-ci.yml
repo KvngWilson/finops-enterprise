@@ -94,6 +94,8 @@ jobs:
           docker compose config --quiet
           python3 -m json.tool keycloak/finops-enterprise-realm.json > /dev/null
           python3 -m json.tool postman/FinOps-Assignment4.postman_collection.json > /dev/null
+      - name: Run simulated external financial service tests
+        run: node --test external-service/server.test.js
       - name: Start full application stack
         run: docker compose up --build -d
       - name: Wait for application and Keycloak realm
@@ -112,6 +114,7 @@ jobs:
           }
           wait_http "$PUBLIC_ORIGIN/api/v1/health"
           wait_http "$PUBLIC_ORIGIN/"
+          docker compose exec -T external-service node -e "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
           wait_http "$KEYCLOAK_PUBLIC_URL/realms/finops-enterprise/.well-known/openid-configuration"
           docker compose ps -a
       - name: Verify protected API and Keycloak issuer

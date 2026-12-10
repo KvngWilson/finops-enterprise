@@ -1,0 +1,354 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import http from "node:http";
+test(
+  "Assignment 5 MongoDB, simulator, reports, RBAC, exports, audit, failure and timeout",
+  { skip: !process.env.RUN_INTEGRATION },
+  async () => {
+    process.env.MONGODB_DATABASE =
+      "finops_a5_" + randomUUID().replaceAll("-", "");
+    process.env.BOOTSTRAP_ADMIN_EMAIL = "admin@a5.example";
+    process.env.BOOTSTRAP_ADMIN_PASSWORD = "Assignment5-Test123!";
+    const { connect, client, db } = await import("../src/db.js");
+    const { upgradeRisk } = await import("../src/risk.js");
+    const { initializeSecurity } = await import("../src/security/index.js");
+    const { hashPassword } = await import("../src/security/crypto.js");
+    const { createApp } = await import("../src/app.js");
+    const { initiate, processTransfer } = await import("../src/transfers.js");
+    await connect();
+    await upgradeRisk();
+    await initializeSecurity();
+    const app = createApp().listen(0, "127.0.0.1");
+    await new Promise((r) => app.once("listening", r));
+    const base = `http://127.0.0.1:${app.address().port}/api`;
+    const slow = http.createServer((req, res) => {
+      if (req.url === "/health") {
+        setTimeout(() => {
+          res.end('{"status":"available"}');
+        }, 600).unref();
+      } else res.end("{}");
+    });
+    await new Promise((r) => slow.listen(0, "127.0.0.1", r));
+    const slowUrl = `http://127.0.0.1:${slow.address().port}`;
+    const realUrl =
+      process.env.EXTERNAL_SERVICE_URL || "http://external-service:4000";
+    process.env.EXTERNAL_SERVICE_ALLOWED_ORIGINS = [realUrl, slowUrl].join(",");
+    const login = async (email) => {
+      const res = await fetch(base + "/auth/jwt/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          password: process.env.BOOTSTRAP_ADMIN_PASSWORD,
+        }),
+      });
+      assert.equal(res.status, 200);
+      return (await res.json()).accessToken;
+    };
+    const call = async (path, token, method = "GET", body) => {
+      const res = await fetch(base + path, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: "Bearer " + token } : {}),
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+      return {
+        status: res.status,
+        data: res.headers.get("content-type")?.includes("json")
+          ? await res.json()
+          : Buffer.from(await res.arrayBuffer()),
+      };
+    };
+    const config = {
+      serviceName: "Simulator",
+      baseUrl: realUrl,
+      timeout: 3000,
+      authenticationType: process.env.EXTERNAL_API_KEY ? "Bearer" : "None",
+      enabled: true,
+    };
+    try {
+      const admin = await login("admin@a5.example");
+      assert.equal((await call("/reports/overview")).status, 401);
+      assert.equal(
+        (await call("/integrations/configuration", admin, "PUT", config))
+          .status,
+        200,
+      );
+      assert.equal(
+        (await call("/integrations/test", admin, "POST", {})).data.data.status,
+        "Success",
+      );
+      assert.equal(
+        (
+          await call("/integrations/test", admin, "POST", {
+            ...config,
+            baseUrl: slowUrl,
+            timeout: 100,
+          })
+        ).data.data.errorMessage,
+        "Request timed out",
+      );
+      await new Promise((r) => slow.close(r));
+      assert.equal(
+        (
+          await call("/integrations/test", admin, "POST", {
+            ...config,
+            baseUrl: slowUrl,
+            timeout: 100,
+          })
+        ).data.data.status,
+        "Failed",
+      );
+      assert.equal(
+        (
+          await call("/integrations/configuration", admin, "PUT", {
+            ...config,
+            baseUrl: "http://169.254.169.254",
+          })
+        ).status,
+        400,
+      );
+      const owner = randomUUID(),
+        other = randomUUID(),
+        a = randomUUID(),
+        b = randomUUID(),
+        c = randomUUID(),
+        d = randomUUID();
+      const stamp = new Date().toISOString();
+      await db.collection("clients").insertMany([
+        {
+          clientId: owner,
+          registrationNumber: "A5-A",
+          companyName: "Owner",
+          status: "Active",
+          createdAt: stamp,
+        },
+        {
+          clientId: other,
+          registrationNumber: "A5-B",
+          companyName: "Other",
+          status: "Active",
+          createdAt: stamp,
+        },
+      ]);
+      await db.collection("accounts").insertMany([
+        {
+          accountId: a,
+          accountNumber: "A5-A",
+          clientId: owner,
+          currency: "CAD",
+          balanceMinor: 100000000,
+          status: "Active",
+          accountType: "Operating",
+          createdAt: stamp,
+        },
+        {
+          accountId: b,
+          accountNumber: "A5-B",
+          clientId: other,
+          currency: "CAD",
+          balanceMinor: 100000000,
+          status: "Active",
+          accountType: "Operating",
+          createdAt: stamp,
+        },
+        {
+          accountId: c,
+          accountNumber: "A5-C",
+          clientId: other,
+          currency: "USD",
+          balanceMinor: 100000,
+          status: "Active",
+          accountType: "Savings",
+          createdAt: stamp,
+        },
+        {
+          accountId: d,
+          accountNumber: "A5-D",
+          clientId: other,
+          currency: "USD",
+          balanceMinor: 0,
+          status: "Active",
+          accountType: "Savings",
+          createdAt: stamp,
+        },
+      ]);
+      for (const [email, roles, customerId] of [
+        ["manager@a5.example", ["Manager"]],
+        ["customer@a5.example", ["Customer"], owner],
+        ["auditor@a5.example", ["Auditor"]],
+      ])
+        await db
+          .collection("users")
+          .insertOne({
+            _id: randomUUID(),
+            email,
+            roles,
+            customerId,
+            status: "Active",
+            passwordHash: await hashPassword(
+              process.env.BOOTSTRAP_ADMIN_PASSWORD,
+            ),
+          });
+      const manager = await login("manager@a5.example"),
+        customer = await login("customer@a5.example"),
+        auditor = await login("auditor@a5.example");
+      assert.equal(
+        (await call("/integrations/configuration", auditor, "PUT", config))
+          .status,
+        403,
+      );
+      assert.equal((await call("/reports/risk", customer)).status, 403);
+      assert.equal(
+        (await call("/integrations/verify-account/" + a, admin, "POST")).data
+          .data.status,
+        "Success",
+      );
+      const { record: t } = await initiate(
+        {
+          sourceAccountId: a,
+          destinationAccountId: b,
+          amountMinor: 100,
+          currency: "CAD",
+          description: "A5 simulation",
+        },
+        "a5-low",
+      );
+      assert.equal(t.approvalStatus, "NotRequired");
+      const completed = await processTransfer(t.transactionId);
+      assert.equal(completed.status, "Completed");
+      assert.equal(completed.externalStatus, "Completed");
+      const again = await processTransfer(t.transactionId);
+      assert.equal(
+        again.externalTransactionId,
+        completed.externalTransactionId,
+      );
+      assert.equal(
+        await db
+          .collection("integrationLogs")
+          .countDocuments({
+            transactionId: t.transactionId,
+            operation: "SubmitTransaction",
+          }),
+        1,
+      );
+      assert.equal(
+        (
+          await call(
+            "/integrations/verify-status/" + t.transactionId,
+            manager,
+            "POST",
+          )
+        ).data.data.status,
+        "Success",
+      );
+      const { record: high } = await initiate(
+        {
+          sourceAccountId: a,
+          destinationAccountId: b,
+          amountMinor: 12000000,
+          currency: "CAD",
+          description: "A5 approval gate",
+        },
+        "a5-high",
+      );
+      await assert.rejects(processTransfer(high.transactionId), {
+        code: "APPROVAL_REQUIRED",
+      });
+      assert.equal(
+        await db
+          .collection("integrationLogs")
+          .countDocuments({ transactionId: high.transactionId }),
+        0,
+      );
+      const { record: usd } = await initiate(
+        {
+          sourceAccountId: c,
+          destinationAccountId: d,
+          amountMinor: 100,
+          currency: "USD",
+          description: "Foreign owner",
+        },
+        "a5-usd",
+      );
+      await processTransfer(usd.transactionId);
+      const fin = (
+        await call("/reports/financial?currency=CAD&status=Completed", manager)
+      ).data.data;
+      assert.equal(fin.summary.byCurrency.CAD.inflowsMinor, 100);
+      assert.equal(fin.summary.byCurrency.CAD.outflowsMinor, 100);
+      assert.equal(fin.summary.byCurrency.USD, undefined);
+      assert.equal(fin.rows.length, 1);
+      for (const type of [
+        "financial",
+        "transactions",
+        "clients",
+        "risk",
+        "approvals",
+        "integrations",
+      ]) {
+        const r = await call("/reports/" + type, manager);
+        assert.equal(r.status, 200);
+        assert.ok(Array.isArray(r.data.data.rows));
+      }
+      assert.equal(
+        (
+          await call(
+            "/reports/financial?from=2027-01-01&to=2026-01-01",
+            manager,
+          )
+        ).status,
+        400,
+      );
+      assert.equal(
+        (await call("/reports/financial?clientId=" + other, customer)).status,
+        403,
+      );
+      const own = (await call("/reports/transactions", customer)).data.data;
+      assert.ok(own.rows.every((r) => r.transactionId !== usd.transactionId));
+      assert.ok(own.rows.every((r) => r.destinationAccountId === null));
+      const csv = await call(
+        "/reports/transactions/export?format=csv&currency=CAD&status=Completed",
+        customer,
+      );
+      assert.equal(csv.status, 200);
+      assert.ok(csv.data.toString().includes(t.transactionId));
+      assert.ok(!csv.data.toString().includes(usd.transactionId));
+      assert.ok(!csv.data.toString().includes(b));
+      const pdf = await call(
+        "/reports/financial/export?format=pdf&currency=CAD",
+        manager,
+      );
+      assert.equal(pdf.status, 200);
+      assert.ok(pdf.data.toString().startsWith("%PDF-1.4"));
+      const history = await call(
+        "/integrations/history?status=Success&page=1&pageSize=2",
+        auditor,
+      );
+      assert.equal(history.status, 200);
+      assert.equal(history.data.data.length, 2);
+      assert.equal(
+        (
+          await call(
+            "/integrations/history/" + history.data.data[0].integrationId,
+            auditor,
+          )
+        ).status,
+        200,
+      );
+      assert.ok(
+        await db
+          .collection("securityAuditEvents")
+          .countDocuments({ eventType: "INTEGRATION_CONFIGURATION_UPDATED" }),
+      );
+    } finally {
+      if (slow.listening) await new Promise((r) => slow.close(r));
+      await new Promise((r) => app.close(r));
+      await db.dropDatabase();
+      await client.close();
+    }
+  },
+);

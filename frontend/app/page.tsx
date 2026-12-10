@@ -1,6 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import RiskWorkspace from "./risk";
+import {
+  Assignment5Workspace,
+  DashboardAnalytics,
+  reports,
+  reportNames,
+} from "./assignment5";
 import SecurityWorkspace, {
   AuthGate,
   secureFetch,
@@ -87,6 +93,14 @@ function Portal({
   logout: () => Promise<void>;
 }) {
   const [securityOpen, setSecurityOpen] = useState(false);
+  const [a5, setA5] = useState<"integration" | "report" | null>(null);
+  const [a5Screen, setA5Screen] = useState("overview");
+  function navigateA5(section: "integration" | "report", screen: string) {
+    setA5(section);
+    setA5Screen(screen);
+    setSecurityOpen(false);
+    setRiskOpen(false);
+  }
   const own = user.roles.includes("Customer"),
     can = (p: string) => user.permissions.includes(p);
   const [riskOpen, setRiskOpen] = useState(false);
@@ -181,6 +195,7 @@ function Portal({
     refresh,
   ]);
   function navigate(s: Section, filter = "") {
+    setA5(null);
     setSecurityOpen(false);
     setRiskOpen(false);
     setSection(s);
@@ -384,6 +399,7 @@ function Portal({
             <button
               className={riskOpen ? "active" : ""}
               onClick={() => {
+                setA5(null);
                 setSecurityOpen(false);
                 setRiskOpen(true);
               }}
@@ -393,18 +409,78 @@ function Portal({
           )}
           <button
             onClick={() => {
+              setA5(null);
               setRiskOpen(false);
               setSecurityOpen(true);
             }}
           >
             Identity &amp; security
           </button>
+          {can("integrations.read") && !own && (
+            <>
+              <button
+                className={a5 === "integration" ? "active" : ""}
+                onClick={() => navigateA5("integration", "overview")}
+              >
+                Integration Management
+              </button>
+              {a5 === "integration" && (
+                <div className="a5-subnav">
+                  <button onClick={() => navigateA5("integration", "overview")}>
+                    Overview
+                  </button>
+                  {can("integrations.configure") && (
+                    <button
+                      onClick={() => navigateA5("integration", "configuration")}
+                    >
+                      Service Configuration
+                    </button>
+                  )}
+                  <button onClick={() => navigateA5("integration", "history")}>
+                    Integration History
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+          {can("reports.overview") && (
+            <>
+              <button
+                className={a5 === "report" ? "active" : ""}
+                onClick={() => navigateA5("report", "overview")}
+              >
+                Reporting
+              </button>
+              {a5 === "report" && (
+                <div className="a5-subnav">
+                  <button onClick={() => navigateA5("report", "overview")}>
+                    Overview
+                  </button>
+                  {reports
+                    .filter((t) => can("reports." + t))
+                    .map((t) => (
+                      <button key={t} onClick={() => navigateA5("report", t)}>
+                        {reportNames[t]}
+                      </button>
+                    ))}
+                </div>
+              )}
+            </>
+          )}
           <button onClick={() => void logout()}>Sign out</button>
         </nav>
-        <div className="foot">Operations portal · Release 4</div>
+        <div className="foot">Operations portal · Release 5</div>
       </aside>
       <main>
-        {securityOpen ? (
+        {a5 ? (
+          <Assignment5Workspace
+            key={a5 + "/" + a5Screen}
+            user={user}
+            section={a5}
+            screen={a5Screen}
+            onNavigate={setA5Screen}
+          />
+        ) : securityOpen ? (
           <SecurityWorkspace user={user} />
         ) : riskOpen ? (
           <RiskWorkspace user={user} />
@@ -488,6 +564,7 @@ function Portal({
                       </article>
                     ))}
                   </div>
+                  <DashboardAnalytics user={user} />
                   <h2>Recent transactions</h2>
                   {table("transactions", summary.recentTransactions || [])}
                 </>
@@ -698,6 +775,42 @@ function Portal({
                           Process transfer
                         </button>
                       )}
+                    {can("transactions.process") &&
+                      detail.status === "Completed" &&
+                      ["Pending", "Failed"].includes(detail.externalStatus) && (
+                        <button disabled={busy} onClick={process}>
+                          Retry external submission
+                        </button>
+                      )}
+                    {can("integrations.verify") && detail.externalStatus && (
+                      <button
+                        disabled={busy}
+                        className="secondary"
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            const r = await secureFetch(
+                              "/api/integrations/verify-status/" +
+                                detail.transactionId,
+                              { method: "POST" },
+                            );
+                            const j = await r.json();
+                            if (!r.ok)
+                              throw Error(
+                                j.error?.message || "Verification failed",
+                              );
+                            await open("transactions", detail.transactionId);
+                            setNotice(j.data.status);
+                          } catch (e) {
+                            setError((e as Error).message);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        Verify external status
+                      </button>
+                    )}
                   </div>
                 )}
               </section>

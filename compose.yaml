@@ -17,11 +17,24 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+  external-service:
+    build: ./external-service
+    environment:
+      EXTERNAL_API_KEY: ${EXTERNAL_API_KEY:-}
+    volumes: ["external_data:/data"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
   backend:
     build: ./backend
     environment:
       <<: *db_env
       PORT: 3000
+      EXTERNAL_SERVICE_URL: http://external-service:4000
+      EXTERNAL_SERVICE_ALLOWED_ORIGINS: ${EXTERNAL_SERVICE_ALLOWED_ORIGINS:-http://external-service:4000}
+      EXTERNAL_API_KEY: ${EXTERNAL_API_KEY:-}
       FRONTEND_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3128}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3128}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@finops.example}
@@ -36,6 +49,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      external-service:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 5s
@@ -102,5 +117,6 @@ services:
         condition: service_healthy
 volumes:
   mongodb_data:
+  external_data:
   keycloak_data:
   mailpit_data:

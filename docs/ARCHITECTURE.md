@@ -82,3 +82,7 @@ Migration markers and legacy workflow actor records also exist. Runtime authoriz
 | Bank-wide staff roles | Straightforward authorization for one institution | No organizational tenancy isolation |
 
 See [Security](SECURITY.md) and [Roadmap](ROADMAP.md) for the remaining trust and operational controls.
+
+## Assignment 5
+
+See [Assignment 5 technical, integration, testing, deployment and user guide](ASSIGNMENT5.md) for the new financial service, reporting, exports, RBAC and verification instructions.

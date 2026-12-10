@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { dispatchExternal } from "./services/integration.js";
 import { risk } from "./risk.js";
 import { client, accounts, transactions } from "./db.js";
 import {
@@ -40,7 +41,7 @@ export async function processTransfer(transactionId) {
   id(transactionId);
   const session = client.startSession();
   try {
-    return await session.withTransaction(
+    const processed = await session.withTransaction(
       async () => {
         const t = await transactions.findOne(
           { transactionId },
@@ -62,6 +63,7 @@ export async function processTransfer(transactionId) {
           status: rejectionReason ? "Rejected" : "Completed",
           processedAt: new Date().toISOString(),
           rejectionReason,
+          ...(!rejectionReason ? {externalStatus: "Pending"} : {}),
         };
         if (!rejectionReason) {
           const debit = await accounts.updateOne(
@@ -102,6 +104,7 @@ export async function processTransfer(transactionId) {
         readPreference: "primary",
       },
     );
+    return await dispatchExternal(processed);
   } finally {
     await session.endSession();
   }
