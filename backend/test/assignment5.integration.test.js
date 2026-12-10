@@ -181,18 +181,16 @@ test(
         ["customer@a5.example", ["Customer"], owner],
         ["auditor@a5.example", ["Auditor"]],
       ])
-        await db
-          .collection("users")
-          .insertOne({
-            _id: randomUUID(),
-            email,
-            roles,
-            customerId,
-            status: "Active",
-            passwordHash: await hashPassword(
-              process.env.BOOTSTRAP_ADMIN_PASSWORD,
-            ),
-          });
+        await db.collection("users").insertOne({
+          _id: randomUUID(),
+          email,
+          roles,
+          customerId,
+          status: "Active",
+          passwordHash: await hashPassword(
+            process.env.BOOTSTRAP_ADMIN_PASSWORD,
+          ),
+        });
       const manager = await login("manager@a5.example"),
         customer = await login("customer@a5.example"),
         auditor = await login("auditor@a5.example");
@@ -202,6 +200,23 @@ test(
         403,
       );
       assert.equal((await call("/reports/risk", customer)).status, 403);
+      const staffAccounts = await call("/v1/accounts?search=Owner", admin);
+      assert.equal(staffAccounts.status, 200);
+      assert.ok(
+        staffAccounts.data.data.some(
+          (x) => x.accountId === a && x.clientName === "Owner",
+        ),
+      );
+      const ownSearch = await call("/v1/accounts?search=A5-B", customer);
+      assert.equal(ownSearch.status, 200);
+      assert.equal(ownSearch.data.data.length, 0);
+      assert.equal(
+        (await call("/v1/approvals/policies", customer)).status,
+        403,
+      );
+      const policies = await call("/v1/approvals/policies", admin);
+      assert.equal(policies.status, 200);
+      assert.ok(policies.data.data.some((x) => x.routes.Critical.length === 2));
       assert.equal(
         (await call("/integrations/verify-account/" + a, admin, "POST")).data
           .data.status,
@@ -227,12 +242,10 @@ test(
         completed.externalTransactionId,
       );
       assert.equal(
-        await db
-          .collection("integrationLogs")
-          .countDocuments({
-            transactionId: t.transactionId,
-            operation: "SubmitTransaction",
-          }),
+        await db.collection("integrationLogs").countDocuments({
+          transactionId: t.transactionId,
+          operation: "SubmitTransaction",
+        }),
         1,
       );
       assert.equal(

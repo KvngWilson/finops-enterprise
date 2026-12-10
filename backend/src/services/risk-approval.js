@@ -504,7 +504,7 @@ export function createRiskApprovalService(database) {
   }
   async function listPolicies(q = {}) {
     const rows = await policies
-      .find(q.status ? { status: q.status } : {})
+      .find({ ...(q.status?{status:q.status}:{}), ...(q.policyId?{policyId:q.policyId}:{}) })
       .sort({ policyId: 1, version: -1 })
       .toArray();
     return page(rows, q);
@@ -1412,7 +1412,9 @@ export function createRiskApprovalService(database) {
     return {
       totalAssessments: risk.length,
       byRiskLevel: byLevel,
+      dailyTrend:Object.fromEntries(Array.from({length:14},(_,i)=>{const d=new Date();d.setUTCDate(d.getUTCDate()-13+i);const day=d.toISOString().slice(0,10);return [day,risk.filter(a=>String(a.assessedAt).slice(0,10)===day).length];})),
       highAndCritical: byLevel.High + byLevel.Critical,
+      approvalsByRiskLevel:Object.fromEntries(["Low","Medium","High","Critical"].map(level=>[level,workflow.filter(w=>["Pending","InReview","Escalated"].includes(w.status)&&risk.some(a=>a.assessmentId===w.assessmentId&&a.riskLevel===level)).length])),
       pendingApprovals: workflow.filter((w) =>
         ["Pending", "InReview", "Escalated"].includes(w.status),
       ).length,
@@ -1425,6 +1427,7 @@ export function createRiskApprovalService(database) {
         .slice(0, 8),
     };
   }
+  async function listApprovalPolicies(){return approvalPolicies.find({}, {projection:{_id:0,policyId:1,version:1,name:1,status:1,routes:1,createdAt:1,updatedAt:1}}).sort({version:-1}).toArray();}
   async function approvalDashboard() {
     const rows = await workflows.find({}).toArray(),
       history = await decisions
@@ -1485,6 +1488,7 @@ export function createRiskApprovalService(database) {
     requireApproval,
     submitDecision,
     escalate,
+    listApprovalPolicies,
     getWorkflow,
     listWorkflows,
     listAssessments,

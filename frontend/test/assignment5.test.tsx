@@ -1,5 +1,11 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  waitFor,
+} from "@testing-library/react";
 import { Filters, ReportChart, Assignment5Workspace } from "../app/assignment5";
 import type { Identity } from "../app/security";
 const customer: Identity = {
@@ -34,12 +40,55 @@ describe("Assignment 5 frontend", () => {
     );
     expect(screen.queryByLabelText("Client Id")).toBeNull();
     expect(screen.queryByLabelText("Risk Level")).toBeNull();
+    const filters = screen.getByRole("form", { name: "Report filters" });
+    expect(filters).toBe(screen.getByTestId("report-filters"));
+    expect(screen.getByRole("combobox", { name: /^Currency$/ })).toBe(
+      screen.getByTestId("report-filter-currency"),
+    );
     fireEvent.change(screen.getByLabelText("Currency"), {
       target: { value: "USD" },
     });
     expect(change).toHaveBeenCalledWith({ currency: "USD" });
     fireEvent.click(screen.getByText("Apply filters"));
     expect(apply).toHaveBeenCalled();
+  });
+  it("applies and clears currency filters using the actual report query", async () => {
+    const fetchReport = vi.fn(
+      async (_url: RequestInfo | URL) =>
+        new Response(
+          JSON.stringify({
+            data: { summary: {}, trend: {}, distribution: {}, rows: [] },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchReport);
+    render(
+      <Assignment5Workspace
+        user={customer}
+        section="report"
+        screen="financial"
+        onNavigate={vi.fn()}
+      />,
+    );
+    await screen.findByRole("heading", { name: "Monthly activity" });
+    const dropdown = screen.getByRole("combobox", { name: /^Currency$/ });
+    fireEvent.change(dropdown, { target: { value: "CAD" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    await waitFor(() =>
+      expect(
+        fetchReport.mock.calls.some(([url]) =>
+          String(url).includes("/api/reports/financial?currency=CAD"),
+        ),
+      ).toBe(true),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() =>
+      expect(String(fetchReport.mock.calls.at(-1)?.[0])).toMatch(
+        /\/api\/reports\/financial$/,
+      ),
+    );
+    expect((dropdown as HTMLSelectElement).value).toBe("");
   });
   it("renders actual chart values and no-data state", () => {
     const { rerender } = render(

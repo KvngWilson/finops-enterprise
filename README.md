@@ -12,16 +12,16 @@ The project explores three engineering priorities: **financial consistency**, **
 
 ## Features
 
-| Domain | Capabilities |
-| --- | --- |
-| Financial operations | Client directory, account creation, transfer initiation and processing, transaction history and operational dashboards |
-| Transaction integrity | Integer minor-unit amounts, atomic debit/credit, idempotent initiation, concurrency-safe processing and terminal outcomes |
-| Risk governance | Deterministic scoring, versioned risk policies, assessment evidence and assigned investigation cases |
-| Approval management | Risk-dependent review stages, escalation, distinct reviewers and decision history |
-| Authentication | Server-side sessions, RS256 JWTs with refresh rotation, Keycloak and Google OpenID Connect |
-| Authorization | Eight predefined roles, custom permissions, customer resource ownership and backend enforcement |
-| Identity administration | User invitations, account status, password resets, provider linking, session revocation and login history |
-| Security auditing | Searchable authentication and authorization events; append-only application API |
+| Domain                  | Capabilities                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Financial operations    | Client directory, account creation, transfer initiation and processing, transaction history and operational dashboards    |
+| Transaction integrity   | Integer minor-unit amounts, atomic debit/credit, idempotent initiation, concurrency-safe processing and terminal outcomes |
+| Risk governance         | Deterministic scoring, versioned risk policies, assessment evidence and assigned investigation cases                      |
+| Approval management     | Risk-dependent review stages, escalation, distinct reviewers and decision history                                         |
+| Authentication          | Server-side sessions, RS256 JWTs with refresh rotation, Keycloak and Google OpenID Connect                                |
+| Authorization           | Eight predefined roles, custom permissions, customer resource ownership and backend enforcement                           |
+| Identity administration | User invitations, account status, password resets, provider linking, session revocation and login history                 |
+| Security auditing       | Searchable authentication and authorization events; append-only application API                                           |
 
 ## Architecture
 
@@ -48,24 +48,24 @@ The browser uses a common origin for application and API traffic. MongoDB is the
 
 A customer initiates an authorized transfer. The service captures a risk assessment, creates a review workflow when necessary, and leaves the transfer pending until it is eligible for processing. An authorized Manager executes the transfer; business validation determines whether it completes or is rejected. Approval alone does not move funds.
 
-| Risk score | Level | Review sequence |
-| --- | --- | --- |
-| 0–24 | Low | None |
-| 25–49 | Medium | Operations Reviewer |
-| 50–74 | High | Operations Reviewer → Senior Reviewer |
-| 75–100 | Critical | Senior Reviewer → Compliance Reviewer |
+| Risk score | Level    | Review sequence                       |
+| ---------- | -------- | ------------------------------------- |
+| 0–24       | Low      | None                                  |
+| 25–49      | Medium   | Operations Reviewer                   |
+| 50–74      | High     | Operations Reviewer → Senior Reviewer |
+| 75–100     | Critical | Senior Reviewer → Compliance Reviewer |
 
 ## Technology stack
 
-| Layer | Technology |
-| --- | --- |
-| Web application | Next.js 16, React 19, TypeScript 5.9 |
-| API | Node.js 22, Express 5, ES modules |
-| Application persistence | MongoDB 7, official Node.js driver |
-| Identity | Express sessions, connect-mongo, JOSE, Keycloak 26.4, Google OIDC |
-| Identity provider database | PostgreSQL 16 |
-| Networking and deployment | NGINX, Docker Compose |
-| Verification | Node.js test runner, Vitest, React Testing Library, Playwright |
+| Layer                      | Technology                                                        |
+| -------------------------- | ----------------------------------------------------------------- |
+| Web application            | Next.js 16, React 19, TypeScript 5.9                              |
+| API                        | Node.js 22, Express 5, ES modules                                 |
+| Application persistence    | MongoDB 7, official Node.js driver                                |
+| Identity                   | Express sessions, connect-mongo, JOSE, Keycloak 26.4, Google OIDC |
+| Identity provider database | PostgreSQL 16                                                     |
+| Networking and deployment  | NGINX, Docker Compose                                             |
+| Verification               | Node.js test runner, Vitest, React Testing Library, Playwright    |
 
 ## Quick start
 
@@ -91,12 +91,12 @@ docker compose ps -a
 
 **Current deployment note:** if the Compose validator reports duplicate service keys or an invalid Keycloak dependency, see the correction in [Deployment](docs/DEPLOYMENT.md#current-compose-blocker) before starting the stack.
 
-| Endpoint | Address |
-| --- | --- |
-| Application | [http://localhost:3128](http://localhost:3128) |
-| API health | [http://localhost:3128/api/v1/health](http://localhost:3128/api/v1/health) |
-| Keycloak administration | [http://localhost:8081/admin/](http://localhost:8081/admin/) |
-| Local mail viewer (optional profile) | [http://localhost:8025](http://localhost:8025) |
+| Endpoint                             | Address                                                                    |
+| ------------------------------------ | -------------------------------------------------------------------------- |
+| Application                          | [http://localhost:3128](http://localhost:3128)                             |
+| API health                           | [http://localhost:3128/api/v1/health](http://localhost:3128/api/v1/health) |
+| Keycloak administration              | [http://localhost:8081/admin/](http://localhost:8081/admin/)               |
+| Local mail viewer (optional profile) | [http://localhost:8025](http://localhost:8025)                             |
 
 Sign in with the configured bootstrap administrator, create role-specific test users and associate customer users with existing client records. Use [Identity setup](docs/IDENTITY.md) for Keycloak, Google and email configuration, then follow the [product walkthrough](docs/WALKTHROUGH.md).
 
@@ -123,18 +123,18 @@ finops-enterprise/
 
 ## Documentation
 
-| Guide | Focus |
-| --- | --- |
-| [Architecture](docs/ARCHITECTURE.md) | Components, persistence, transaction semantics and design trade-offs |
-| [Deployment](docs/DEPLOYMENT.md) | Environment configuration, lifecycle, health and troubleshooting |
-| [Identity setup](docs/IDENTITY.md) | Local users, Keycloak, Google, linking and mail delivery |
-| [Security model](docs/SECURITY.md) | Authentication, RBAC, resource scope, auditing and limitations |
-| [API reference](docs/API.md) | Financial, risk, identity and administration endpoints |
-| [Testing and CI](docs/TESTING.md) | Unit, integration, browser tests and verification status |
-| [Product walkthrough](docs/WALKTHROUGH.md) | Reproducible workflows for a technical demonstration |
-| [Roadmap](docs/ROADMAP.md) | Prioritized reliability and production-hardening work |
-| [Contributing](CONTRIBUTING.md) | Development and review conventions |
-| [Security reporting](SECURITY.md) | Responsible disclosure and safe handling of data |
+| Guide                                      | Focus                                                                |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| [Architecture](docs/ARCHITECTURE.md)       | Components, persistence, transaction semantics and design trade-offs |
+| [Deployment](docs/DEPLOYMENT.md)           | Environment configuration, lifecycle, health and troubleshooting     |
+| [Identity setup](docs/IDENTITY.md)         | Local users, Keycloak, Google, linking and mail delivery             |
+| [Security model](docs/SECURITY.md)         | Authentication, RBAC, resource scope, auditing and limitations       |
+| [API reference](docs/API.md)               | Financial, risk, identity and administration endpoints               |
+| [Testing and CI](docs/TESTING.md)          | Unit, integration, browser tests and verification status             |
+| [Product walkthrough](docs/WALKTHROUGH.md) | Reproducible workflows for a technical demonstration                 |
+| [Roadmap](docs/ROADMAP.md)                 | Prioritized reliability and production-hardening work                |
+| [Contributing](CONTRIBUTING.md)            | Development and review conventions                                   |
+| [Security reporting](SECURITY.md)          | Responsible disclosure and safe handling of data                     |
 
 ## Verification
 
@@ -173,3 +173,7 @@ No software license has been declared in the reviewed repository. Do not assume 
 Release 5 extends the existing portal with a Dockerized simulated financial service, risk-gated idempotent dispatch, Integration Management, six permission-scoped MongoDB reports, CSV/PDF downloads, dashboard analytics and a GHCR/self-hosted deployment workflow. Read [Assignment 5 technical, integration, user and deployment guide](docs/ASSIGNMENT5.md) and [API reference](docs/API.md). Existing startup command and frontend port remain `docker compose up --build -d` and `http://localhost:3128`.
 
 Run portable Assignment 5 tests with `node --test backend/test/assignment5-unit.test.js external-service/server.test.js`. Full regression and screenshot instructions are in the guide; full-stack verification is pending a real deployment.
+
+### UI remediation
+
+See [UI remediation guide](docs/UI_REMEDIATION.md) for updated design, routes, constraints and verification.

@@ -119,6 +119,7 @@ export function createApp() {
       f = filterEnums(q, {
         status: metadata.clientStatuses,
         industry: metadata.industries,
+        country: metadata.countries,
       });
     if (q.search) {
       const re = { $regex: esc(str(q.search, "search")), $options: "i" };
@@ -173,7 +174,10 @@ export function createApp() {
       });
     if (q.clientId) f.clientId = id(q.clientId);
     if (req.customerId) f.clientId = req.customerId;
-    res.json(await list(accounts, q, f, { createdAt: -1, accountId: -1 }));
+    if(q.search){const re={$regex:esc(str(q.search,"search")),$options:"i"}; f.$or=[{accountNumber:re}]; if(!req.customerId){const matches=await clients.find({companyName:re},{projection:{clientId:1}}).toArray(); f.$or.push({clientId:{$in:matches.map(c=>c.clientId)}});}}
+    const result=await list(accounts,q,f,{createdAt:-1,accountId:-1});
+    if(!req.customerId){const owners=await clients.find({clientId:{$in:result.data.map(a=>a.clientId)}},{projection:{clientId:1,companyName:1}}).toArray(); const names=new Map(owners.map(c=>[c.clientId,c.companyName])); result.data=result.data.map(a=>({...a,clientName:names.get(a.clientId)}));}
+    res.json(result);
   });
   r.post("/accounts", async (req, res) => {
     const b = req.body;
@@ -206,7 +210,9 @@ export function createApp() {
   });
   r.get("/transactions", async (req, res) => {
     const q = req.query,
-      f = filterEnums(q, { status: metadata.transactionStatuses });
+      f = filterEnums(q, { status: metadata.transactionStatuses, currency:metadata.currencies });
+    if(q.riskLevel) f.riskLevel=choice(q.riskLevel,"riskLevel",["Low","Medium","High","Critical"]);
+    if(q.approvalStatus) f.approvalStatus=choice(q.approvalStatus,"approvalStatus",["Pending","InReview","Approved","Rejected","Escalated","NotRequired","LegacyProtected"]);
     if (q.sourceAccountId) f.sourceAccountId = id(q.sourceAccountId);
     if (q.accountId) {
       const a = id(q.accountId);
@@ -242,15 +248,16 @@ export function createApp() {
           ],
         },
       ];
-    res.json(
-      await list(
-        transactions,
-        q,
-        f,
-        { createdAt: -1, transactionId: -1 },
-        publicTx,
-      ),
-    );
+    const result=await list(transactions,q,f,{createdAt:-1,transactionId:-1},publicTx);
+    // Staff with account-read permission may see account numbers in the directory.
+    // Customer queries never enrich the other party's account details.
+    if(!req.customerId && req.permissions?.includes("accounts.read")){
+      const ids=[...new Set(result.data.flatMap(t=>[t.sourceAccountId,t.destinationAccountId]))];
+      const linked=await accounts.find({accountId:{$in:ids}},{projection:{accountId:1,accountNumber:1}}).toArray();
+      const numbers=new Map(linked.map(a=>[a.accountId,a.accountNumber]));
+      result.data=result.data.map(t=>({...t,sourceAccountNumber:numbers.get(t.sourceAccountId),destinationAccountNumber:numbers.get(t.destinationAccountId)}));
+    }
+    res.json(result);
   });
   r.post("/transactions", async (req, res) => {
     const { record, replayed } = await initiate(
@@ -302,6 +309,7 @@ export function createApp() {
         .limit(5)
         .toArray(),
     ]);
+    const volumes = await transactions.aggregate([{ $match: {status:"Completed"} }, {$group:{_id:"$currency", total:{$sum:"$amountMinor"}}}]).toArray();
     const statusCounts = { Pending: 0, Completed: 0, Rejected: 0 };
     for (const c of counts) statusCounts[c._id] = c.count;
     send(res, {
@@ -314,6 +322,7 @@ export function createApp() {
       completedTransactions: statusCounts.Completed,
       rejectedTransactions: statusCounts.Rejected,
       statusCounts,
+      completedVolumeByCurrency:Object.fromEntries(volumes.map(v=>[v._id,v.total])),
       recentTransactions: recentTransactions.map(publicTx),
     });
   });
@@ -344,6 +353,7 @@ export function createApp() {
   r.get("/risk/dashboard", async (req, res) =>
     send(res, await risk.dashboard()),
   );
+  r.get("/approvals/policies", async (req,res)=>send(res,await risk.listApprovalPolicies()));
   r.get("/approval-workflows", async (req, res) =>
     res.json(await risk.listWorkflows(req.query)),
   );

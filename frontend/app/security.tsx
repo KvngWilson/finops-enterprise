@@ -514,8 +514,14 @@ const rootRoles = [
   "Auditor",
   "Customer",
 ];
-export default function SecurityWorkspace({ user }: { user: Identity }) {
-  const [tab, setTab] = useState("profile"),
+export default function SecurityWorkspace({
+  user,
+  initialTab = "profile",
+}: {
+  user: Identity;
+  initialTab?: string;
+}) {
+  const [tab, setTab] = useState(initialTab),
     [rows, setRows] = useState<any[]>([]),
     [roles, setRoles] = useState<any[]>([]),
     [perms, setPerms] = useState<any[]>([]),

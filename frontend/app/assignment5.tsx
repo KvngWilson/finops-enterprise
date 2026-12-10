@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Pager, Status } from "./ui";
 import { secureFetch, type Identity } from "./security";
 type Data = Record<string, any>;
 export const reports = [
@@ -177,11 +178,11 @@ export function ReportChart({
 }
 function Distribution({ values }: { values: Record<string, number> }) {
   const colors = [
-    "#194b86",
+    "#16805d",
+    "#185fbe",
     "#d5a843",
-    "#287d87",
+    "#b45353",
     "#7489a5",
-    "#943c4e",
     "#6d5495",
   ];
   const entries = Object.entries(values || {}),
@@ -255,7 +256,18 @@ function Table({
                   }
                 >
                   {columns.map((k) => (
-                    <td key={k}>{show(row[k])}</td>
+                    <td key={k}>
+                      {[
+                        "status",
+                        "riskLevel",
+                        "approvalStatus",
+                        "externalStatus",
+                      ].includes(k) ? (
+                        <Status value={row[k]} />
+                      ) : (
+                        show(row[k])
+                      )}
+                    </td>
                   ))}
                   {onOpen && (
                     <td>
@@ -281,12 +293,14 @@ export function Filters({
   values,
   onChange,
   onApply,
+  onClear,
   own = false,
 }: {
   type: string;
   values: Record<string, string>;
   onChange: (v: Record<string, string>) => void;
   onApply: () => void;
+  onClear?: () => void;
   own?: boolean;
 }) {
   return (
@@ -311,13 +325,11 @@ export function Filters({
               {human(k)}
               {options ? (
                 <select
-                    name={k}
-                    aria-label={human(k)}
-                    data-testid={`report-filter-${k}`}
-                    value={values[k] || ""}
-                    onChange={(e) =>
-                        onChange({ ...values, [k]: e.target.value })
-                    }
+                  name={k}
+                  aria-label={human(k)}
+                  data-testid={`report-filter-${k}`}
+                  value={values[k] || ""}
+                  onChange={(e) => onChange({ ...values, [k]: e.target.value })}
                 >
                   <option value="">All</option>
                   {options.map((o) => (
@@ -328,14 +340,12 @@ export function Filters({
                 </select>
               ) : (
                 <input
-                    name={k}
-                    aria-label={human(k)}
-                    data-testid={`report-filter-${k}`}
-                    type={["from", "to"].includes(k) ? "date" : "text"}
-                    value={values[k] || ""}
-                    onChange={(e) =>
-                        onChange({ ...values, [k]: e.target.value })
-                    }
+                  name={k}
+                  aria-label={human(k)}
+                  data-testid={`report-filter-${k}`}
+                  type={["from", "to"].includes(k) ? "date" : "text"}
+                  value={values[k] || ""}
+                  onChange={(e) => onChange({ ...values, [k]: e.target.value })}
                 />
               )}
             </label>
@@ -349,6 +359,7 @@ export function Filters({
         className="secondary"
         onClick={() => {
           onChange({});
+          onClear?.();
         }}
       >
         Clear filters
@@ -520,6 +531,10 @@ export function Assignment5Workspace({
             setApplied({ ...draft });
             setPage(1);
           }}
+          onClear={() => {
+            setApplied({});
+            setPage(1);
+          }}
           own={user.roles.includes("Customer")}
         />
       )}
@@ -611,7 +626,7 @@ export function Assignment5Workspace({
       )}
       {data && !report && screen === "configuration" && (
         <form
-          className="panel form"
+          className="panel form ui-entity-form"
           onSubmit={(e) => {
             e.preventDefault();
             void action("integrations/configuration", "PUT", configBody());
@@ -681,20 +696,7 @@ export function Assignment5Workspace({
       {data && !report && screen === "history" && (
         <>
           <Table rows={data} onOpen={(id) => go("detail/" + id)} />
-          <div className="actions">
-            <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              Previous
-            </button>
-            <span>
-              Page {page} of {pages}
-            </span>
-            <button
-              disabled={page >= pages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </button>
-          </div>
+          <Pager page={page} pages={pages} onChange={setPage} />
         </>
       )}
       {data && !report && detail && (

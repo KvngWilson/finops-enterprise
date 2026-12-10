@@ -1,11 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { randomUUID, randomBytes } from 'node:crypto';
-const password = process.env.BOOTSTRAP_ADMIN_PASSWORD;
-const admin = process.env.BOOTSTRAP_ADMIN_EMAIL || 'admin@finops.example';
+const password = process.env.E2E_ADMIN_PASSWORD ?? process.env.BOOTSTRAP_ADMIN_PASSWORD;
+const admin = process.env.E2E_ADMIN_EMAIL || process.env.BOOTSTRAP_ADMIN_EMAIL || 'admin@finops.example';
 if (!password?.trim()) {
     throw new Error(
-        'BOOTSTRAP_ADMIN_PASSWORD is missing. ' +
+        'E2E_ADMIN_PASSWORD or BOOTSTRAP_ADMIN_PASSWORD is missing. ' +
         'Configure the current administrator password.'
     );
 }
@@ -174,10 +174,17 @@ test('capture required screens - Assignment 5 integration and reports', async ({
 
     await expect(currencyFilter).toHaveValue('CAD');
 
+    const filteredResponse = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === '/api/reports/financial' &&
+            url.searchParams.get('currency') === 'CAD' &&
+            response.request().method() === 'GET';
+    });
     await filters.getByRole('button', {
         name: 'Apply filters',
         exact: true
     }).click();
+    expect((await filteredResponse).status(), 'Filtered report API').toBe(200);
 
     await expect(
         page.getByRole('heading', {

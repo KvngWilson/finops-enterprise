@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { Pager, Fields, Tabs, Status } from "./ui";
 import RiskWorkspace from "./risk";
 import {
   Assignment5Workspace,
@@ -36,8 +37,10 @@ function cents(s: string) {
   return Number(n);
 }
 function cash(n: number, c: string) {
-  const v = BigInt(n);
-  return `${c} ${(v / 100n).toLocaleString("en-CA")}.${(v % 100n).toString().padStart(2, "0")}`;
+  if (!Number.isSafeInteger(n)) return "Unavailable";
+  const v = BigInt(n),
+    abs = v < 0n ? -v : v;
+  return `${c} ${v < 0n ? "-" : ""}${(abs / 100n).toLocaleString("en-CA")}.${(abs % 100n).toString().padStart(2, "0")}`;
 }
 const labels: Record<string, string> = {
   companyName: "Company",
@@ -55,6 +58,11 @@ const labels: Record<string, string> = {
   amountMinor: "Amount",
   description: "Description",
   referenceNumber: "Reference",
+  sourceAccountNumber: "From account",
+  destinationAccountNumber: "To account",
+  clientName: "Client",
+  riskLevel: "Risk level",
+  approvalStatus: "Approval",
   accountNumber: "Account",
   status: "Status",
   createdAt: "Created",
@@ -62,15 +70,31 @@ const labels: Record<string, string> = {
   rejectionReason: "Rejection reason",
 };
 const columns: Record<Entity, string[]> = {
-  clients: ["companyName", "registrationNumber", "industry", "status"],
-  accounts: ["accountNumber", "accountType", "balanceMinor", "status"],
+  clients: [
+    "companyName",
+    "registrationNumber",
+    "industry",
+    "country",
+    "status",
+  ],
+  accounts: [
+    "accountNumber",
+    "clientName",
+    "accountType",
+    "currency",
+    "balanceMinor",
+    "status",
+  ],
   transactions: [
     "referenceNumber",
+    "createdAt",
+    "sourceAccountNumber",
+    "destinationAccountNumber",
     "amountMinor",
+    "currency",
     "status",
     "riskLevel",
     "approvalStatus",
-    "createdAt",
   ],
 };
 const keys: Record<Entity, string> = {
@@ -93,9 +117,39 @@ function Portal({
   logout: () => Promise<void>;
 }) {
   const [securityOpen, setSecurityOpen] = useState(false);
+  const [securityTab, setSecurityTab] = useState("profile");
+  function navigateSecurity(tab: string, update = true) {
+    navigationVersion.current++;
+    setBusy(false);
+    setA5(null);
+    setRiskOpen(false);
+    setSecurityTab(tab);
+    setSecurityOpen(true);
+    if (update)
+      pathTo(
+        tab === "users"
+          ? "/users"
+          : tab === "roles"
+            ? "/rbac"
+            : "/settings/security",
+      );
+  }
   const [a5, setA5] = useState<"integration" | "report" | null>(null);
   const [a5Screen, setA5Screen] = useState("overview");
-  function navigateA5(section: "integration" | "report", screen: string) {
+  function navigateA5(
+    section: "integration" | "report",
+    screen: string,
+    update = true,
+  ) {
+    navigationVersion.current++;
+    setBusy(false);
+    if (update)
+      pathTo(
+        "/" +
+          (section === "integration" ? "integrations" : "reports") +
+          "/" +
+          screen,
+      );
     setA5(section);
     setA5Screen(screen);
     setSecurityOpen(false);
@@ -104,6 +158,25 @@ function Portal({
   const own = user.roles.includes("Customer"),
     can = (p: string) => user.permissions.includes(p);
   const [riskOpen, setRiskOpen] = useState(false);
+  const [riskTab, setRiskTab] = useState("risk-assessments");
+  const [riskId, setRiskId] = useState("");
+  function navigateRisk(tab: string, update = true, recordId = "") {
+    setRiskId(recordId);
+    navigationVersion.current++;
+    setBusy(false);
+    setA5(null);
+    setSecurityOpen(false);
+    setRiskTab(tab);
+    setRiskOpen(true);
+    if (update)
+      pathTo(
+        tab === "approval-workflows"
+          ? "/approvals/queue"
+          : tab === "risk-policies"
+            ? "/risk/policies"
+            : "/risk/assessments",
+      );
+  }
   const [section, setSection] = useState<Section>(
       can("dashboard.read")
         ? "dashboard"
@@ -115,6 +188,13 @@ function Portal({
     ),
     [rows, setRows] = useState<RecordData[]>([]),
     [summary, setSummary] = useState<RecordData>({}),
+    [detailTab, setDetailTab] = useState("overview"),
+    [transferAccounts, setTransferAccounts] = useState<RecordData[]>([]),
+    [riskFilter, setRiskFilter] = useState(""),
+    [approvalFilter, setApprovalFilter] = useState(""),
+    [clientChoices, setClientChoices] = useState<RecordData[]>([]),
+    [accountHistory, setAccountHistory] = useState<RecordData[]>([]),
+    [countryFilter, setCountryFilter] = useState(""),
     [detail, setDetail] = useState<RecordData | null>(null),
     [mode, setMode] = useState<"list" | "detail" | "create" | "edit">("list"),
     [form, setForm] = useState<RecordData>({}),
@@ -133,30 +213,111 @@ function Portal({
     [accountFilter, setAccountFilter] = useState(""),
     [page, setPage] = useState(1),
     [pages, setPages] = useState(1),
+    [total, setTotal] = useState(0),
     [refresh, setRefresh] = useState(0);
+  const navigationVersion = useRef(0);
   const lock = useRef(false),
     idem = useRef(""),
     payload = useRef("");
   const entity = section === "dashboard" ? "transactions" : section;
+  function pathTo(path: string) {
+    if (location.pathname !== path) history.pushState(null, "", path);
+  }
+  useEffect(() => {
+    const restore = () => {
+      const [, area, part, action] = location.pathname.split("/");
+      if (["clients", "accounts", "transactions"].includes(area)) {
+        const e = area as Entity;
+        if (
+          !can(
+            e === "clients"
+              ? "clients.read"
+              : own
+                ? e + ".own.read"
+                : e + ".read",
+          )
+        )
+          return;
+        navigate(e, "", false);
+        if (
+          part === "new" &&
+          can(e === "transactions" ? "transactions.own.create" : e + ".create")
+        )
+          create(e, false);
+        else if (part && part !== "new")
+          void open(
+            e,
+            decodeURIComponent(part),
+            false,
+            action === "edit" && e === "clients" && can("clients.update"),
+          );
+      } else if (area === "integrations" && !own && can("integrations.read"))
+        navigateA5(
+          "integration",
+          part === "configuration" && can("integrations.configure")
+            ? part
+            : part === "history"
+              ? part
+              : part === "detail" && action
+                ? "detail/" + action
+                : "overview",
+          false,
+        );
+      else if (area === "reports" && can("reports.overview"))
+        navigateA5(
+          "report",
+          part && can("reports." + part) ? part : "overview",
+          false,
+        );
+      else if (
+        area === "risk" &&
+        !own &&
+        can(
+          part === "policies" ? "risk.policies.read" : "risk.assessments.read",
+        )
+      )
+        navigateRisk(
+          part === "policies" ? "risk-policies" : "risk-assessments",
+          false,
+          action || "",
+        );
+      else if (area === "approvals" && !own && can("approvals.read"))
+        navigateRisk("approval-workflows", false, action || "");
+      else if (area === "users" && can("users.read"))
+        navigateSecurity("users", false);
+      else if (area === "rbac" && can("users.read") && can("roles.read"))
+        navigateSecurity("roles", false);
+      else if (area === "settings") navigateSecurity("profile", false);
+      else if (!area && can("dashboard.read")) navigate("dashboard", "", false);
+    };
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   useEffect(() => {
     request("/metadata")
       .then((j) => setMeta(j.data))
       .catch((e) => setError(e.message));
   }, []);
   useEffect(() => {
-    if (mode !== "list") return;
+    if (mode !== "list" || a5 || riskOpen || securityOpen) return;
     const controller = new AbortController();
     setLoading(true);
     setError("");
     const params = new URLSearchParams({ page: String(page), pageSize: "10" });
-    if (search && section !== "accounts") params.set("search", search);
+    if (search) params.set("search", search);
     if (status) params.set("status", status);
     if (section === "transactions") {
+      if (currency) params.set("currency", currency);
+      if (riskFilter) params.set("riskLevel", riskFilter);
+      if (approvalFilter) params.set("approvalStatus", approvalFilter);
       if (from) params.set("from", from);
       if (to) params.set("to", to);
       if (accountFilter) params.set("accountId", accountFilter);
     }
     if (section === "clients" && industry) params.set("industry", industry);
+    if (section === "clients" && countryFilter)
+      params.set("country", countryFilter);
     if (section === "accounts") {
       if (accountType) params.set("accountType", accountType);
       if (currency) params.set("currency", currency);
@@ -171,6 +332,7 @@ function Portal({
         else {
           setRows(j.data);
           setPages(j.pagination.totalPages);
+          setTotal(j.pagination.total);
         }
       })
       .catch((e) => {
@@ -183,18 +345,102 @@ function Portal({
   }, [
     section,
     mode,
+    a5,
+    riskOpen,
+    securityOpen,
     search,
     status,
     from,
     to,
     industry,
+    countryFilter,
+    riskFilter,
+    approvalFilter,
     accountType,
     currency,
     accountFilter,
     page,
     refresh,
   ]);
-  function navigate(s: Section, filter = "") {
+  useEffect(() => {
+    if (!own && can("clients.read") && section === "accounts")
+      request("/clients?pageSize=100")
+        .then((j) => setClientChoices(j.data))
+        .catch(() => setClientChoices([]));
+  }, [section, mode]);
+  useEffect(() => {
+    setAccountHistory([]);
+    if (
+      section === "accounts" &&
+      mode === "detail" &&
+      detail?.accountId &&
+      can(own ? "transactions.own.read" : "transactions.read")
+    ) {
+      const c = new AbortController();
+      request(
+        "/transactions?pageSize=10&accountId=" +
+          encodeURIComponent(detail.accountId),
+        { signal: c.signal },
+      )
+        .then((j) => {
+          if (!c.signal.aborted) setAccountHistory(j.data);
+        })
+        .catch((e) => {
+          if (!c.signal.aborted) setError(e.message);
+        });
+      return () => c.abort();
+    }
+  }, [section, mode, detail?.accountId]);
+  useEffect(() => {
+    if (
+      section === "transactions" &&
+      mode === "create" &&
+      can(own ? "accounts.own.read" : "accounts.read")
+    ) {
+      const c = new AbortController();
+      request("/accounts?pageSize=100&status=Active", { signal: c.signal })
+        .then((j) => {
+          if (!c.signal.aborted) setTransferAccounts(j.data);
+        })
+        .catch(() => setTransferAccounts([]));
+      return () => c.abort();
+    }
+  }, [section, mode]);
+  const source = transferAccounts.find(
+    (a) => a.accountId === form.sourceAccountId,
+  );
+  const destination = transferAccounts.find(
+    (a) => a.accountId === form.destinationAccountId,
+  );
+  const transferErrors: Record<string, string> = {};
+  if (entity === "transactions" && mode === "create") {
+    if (
+      form.sourceAccountId &&
+      form.sourceAccountId === form.destinationAccountId
+    )
+      transferErrors.destinationAccountId =
+        "Source and destination accounts must differ.";
+    if (source && source.currency !== form.currency)
+      transferErrors.currency = "Currency must match the source account.";
+    if (destination && destination.currency !== form.currency)
+      transferErrors.destinationAccountId =
+        "Destination currency must match the transfer currency.";
+    if (form.amountMinor !== undefined && form.amountMinor !== "") {
+      try {
+        const amount = cents(String(form.amountMinor));
+        if (amount <= 0)
+          transferErrors.amountMinor = "Amount must be greater than zero.";
+        else if (source && amount > source.balanceMinor)
+          transferErrors.amountMinor = "Amount exceeds available balance.";
+      } catch (e) {
+        transferErrors.amountMinor = (e as Error).message;
+      }
+    }
+  }
+  function navigate(s: Section, filter = "", update = true) {
+    navigationVersion.current++;
+    setBusy(false);
+    if (update) pathTo(s === "dashboard" ? "/" : "/" + s);
     setA5(null);
     setSecurityOpen(false);
     setRiskOpen(false);
@@ -206,6 +452,9 @@ function Portal({
     setFrom("");
     setTo("");
     setIndustry("");
+    setCountryFilter("");
+    setRiskFilter("");
+    setApprovalFilter("");
     setAccountType("");
     setCurrency("");
     setAccountFilter(filter);
@@ -213,21 +462,28 @@ function Portal({
     setError("");
     setNotice("");
   }
-  async function open(e: Entity, id: string) {
+  async function open(e: Entity, id: string, update = true, editing = false) {
+    const version = ++navigationVersion.current;
     setBusy(true);
     setError("");
     try {
-      const j = await request(`/${e}/${id}`);
+      const j = await request(`/${e}/${encodeURIComponent(id)}`);
+      if (version !== navigationVersion.current) return;
       setSection(e);
       setDetail(j.data);
-      setMode("detail");
+      setDetailTab("overview");
+      setMode(editing ? "edit" : "detail");
+      if (editing) setForm({ ...j.data });
+      if (update) pathTo("/" + e + "/" + encodeURIComponent(id));
     } catch (e: any) {
-      setError(e.message);
+      if (version === navigationVersion.current) setError(e.message);
     } finally {
-      setBusy(false);
+      if (version === navigationVersion.current) setBusy(false);
     }
   }
-  function create() {
+  function create(target: Entity = entity, update = true) {
+    navigationVersion.current++;
+    if (update) pathTo("/" + target + "/new");
     setForm({
       currency: "CAD",
       accountType: "Operating",
@@ -244,6 +500,9 @@ function Portal({
     if (!detail) return;
     setForm({ ...detail });
     setMode("edit");
+    pathTo(
+      "/" + entity + "/" + encodeURIComponent(detail[keys[entity]]) + "/edit",
+    );
   }
   const formKeys =
     entity === "clients"
@@ -274,7 +533,7 @@ function Portal({
   };
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (lock.current) return;
+    if (lock.current || Object.keys(transferErrors).length) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -326,28 +585,39 @@ function Portal({
     const v = row[k];
     if (v === null || v === undefined) return "—";
     if (k.endsWith("Minor")) return cash(v, row.currency);
-    if (k === "status")
-      return <span className={"badge " + v.toLowerCase()}>{v}</span>;
+    if (["status", "riskLevel", "approvalStatus", "externalStatus"].includes(k))
+      return <Status value={v} />;
     if (k.endsWith("At"))
       return String(v).replace("T", " ").slice(0, 19) + " UTC";
     return String(v);
   }
   function table(e: Entity, data: RecordData[]) {
+    const visible = columns[e].filter(
+      (k) =>
+        !(
+          own &&
+          [
+            "clientName",
+            "sourceAccountNumber",
+            "destinationAccountNumber",
+          ].includes(k)
+        ),
+    );
     return (
       <div className="tablewrap">
         <table>
           <thead>
             <tr>
-              {columns[e].map((k) => (
+              {visible.map((k) => (
                 <th key={k}>{labels[k] || k}</th>
               ))}
-              <th>Action</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {data.map((r) => (
               <tr key={r[keys[e]]}>
-                {columns[e].map((k) => (
+                {visible.map((k) => (
                   <td key={k}>{value(r, k)}</td>
                 ))}
                 <td>
@@ -369,10 +639,15 @@ function Portal({
   }
   return (
     <div className="shell">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <aside>
         <div className="brand">
-          FIN<span>OPS</span>
-          <small>ENTERPRISE</small>
+          <span className="brand-mark" aria-hidden="true">
+            ◈
+          </span>{" "}
+          FinOps <small>ENTERPRISE</small>
         </div>
         <p>Northbridge Commercial Bank</p>
         <nav>
@@ -389,30 +664,86 @@ function Portal({
             .map((s) => (
               <button
                 key={s}
-                className={section === s ? "active" : ""}
+                className={
+                  !a5 && !securityOpen && !riskOpen && section === s
+                    ? "active"
+                    : ""
+                }
+                aria-current={
+                  !a5 && !securityOpen && !riskOpen && section === s
+                    ? "page"
+                    : undefined
+                }
                 onClick={() => navigate(s)}
               >
+                <span aria-hidden="true" className="nav-symbol">
+                  {
+                    {
+                      dashboard: "▦",
+                      clients: "♙",
+                      accounts: "▤",
+                      transactions: "⇄",
+                    }[s]
+                  }
+                </span>
                 {s[0].toUpperCase() + s.slice(1)}
               </button>
             ))}
-          {!own && can("risk.assessments.read") && can("approvals.read") && (
+          {!own && can("risk.assessments.read") && (
             <button
-              className={riskOpen ? "active" : ""}
-              onClick={() => {
-                setA5(null);
-                setSecurityOpen(false);
-                setRiskOpen(true);
-              }}
+              className={
+                riskOpen && riskTab === "risk-assessments" ? "active" : ""
+              }
+              onClick={() => navigateRisk("risk-assessments")}
             >
-              Risk &amp; approvals
+              Risk Management
+            </button>
+          )}
+          {!own && can("risk.policies.read") && (
+            <button
+              className={
+                riskOpen && riskTab === "risk-policies" ? "active" : ""
+              }
+              onClick={() => navigateRisk("risk-policies")}
+            >
+              Risk Policies
+            </button>
+          )}
+          {!own && can("approvals.read") && (
+            <button
+              className={
+                riskOpen && riskTab === "approval-workflows" ? "active" : ""
+              }
+              onClick={() => navigateRisk("approval-workflows")}
+            >
+              Approval Management
+            </button>
+          )}
+          {can("users.read") && (
+            <button
+              onClick={() => navigateSecurity("users")}
+              className={
+                securityOpen && securityTab === "users" ? "active" : ""
+              }
+            >
+              User Management
+            </button>
+          )}
+          {can("users.read") && can("roles.read") && (
+            <button
+              onClick={() => navigateSecurity("roles")}
+              className={
+                securityOpen && securityTab === "roles" ? "active" : ""
+              }
+            >
+              RBAC
             </button>
           )}
           <button
-            onClick={() => {
-              setA5(null);
-              setRiskOpen(false);
-              setSecurityOpen(true);
-            }}
+            onClick={() => navigateSecurity("profile")}
+            className={
+              securityOpen && securityTab === "profile" ? "active" : ""
+            }
           >
             Identity &amp; security
           </button>
@@ -471,19 +802,48 @@ function Portal({
         </nav>
         <div className="foot">Operations portal · Release 5</div>
       </aside>
-      <main>
+      <main id="main-content" tabIndex={-1}>
+        <div className="portal-topbar">
+          <span>FinOps Enterprise / Operations</span>
+          <div>
+            <strong>
+              {user.firstName} {user.lastName}
+            </strong>
+            <small>{user.roles.join(" · ")}</small>
+          </div>
+        </div>
         {a5 ? (
           <Assignment5Workspace
             key={a5 + "/" + a5Screen}
             user={user}
             section={a5}
             screen={a5Screen}
-            onNavigate={setA5Screen}
+            onNavigate={(screen) => navigateA5(a5, screen)}
           />
         ) : securityOpen ? (
-          <SecurityWorkspace user={user} />
+          <SecurityWorkspace
+            key={securityTab}
+            user={user}
+            initialTab={securityTab}
+          />
         ) : riskOpen ? (
-          <RiskWorkspace user={user} />
+          <RiskWorkspace
+            key={riskTab + ":" + riskId}
+            user={user}
+            initialTab={riskTab}
+            initialId={riskId}
+            onTab={(tab) => navigateRisk(tab)}
+            onRecord={(id) =>
+              pathTo(
+                (riskTab === "approval-workflows"
+                  ? "/approvals/queue"
+                  : riskTab === "risk-policies"
+                    ? "/risk/policies"
+                    : "/risk/assessments") +
+                  (id ? "/" + encodeURIComponent(id) : ""),
+              )
+            }
+          />
         ) : (
           <>
             <header>
@@ -498,7 +858,7 @@ function Portal({
                 <button
                   className="secondary"
                   onClick={() => {
-                    setMode("list");
+                    navigate(section);
                     setError("");
                     setNotice("");
                   }}
@@ -507,14 +867,14 @@ function Portal({
                 </button>
               ) : section !== "dashboard" &&
                 (section === "transactions"
-                  ? own
+                  ? can("transactions.own.create")
                   : section === "clients"
                     ? can("clients.create")
                     : can("accounts.create")) ? (
-                <button onClick={create}>
+                <button onClick={() => create()}>
                   +{" "}
                   {section === "transactions"
-                    ? "Initiate transfer"
+                    ? "Create transfer"
                     : "Create " + section.slice(0, -1)}
                 </button>
               ) : (
@@ -564,6 +924,35 @@ function Portal({
                       </article>
                     ))}
                   </div>
+                  <div className="ui-detail-grid">
+                    <section className="panel">
+                      <h2>Transactions by status</h2>
+                      {Object.entries(summary.statusCounts || {}).map(
+                        ([k, v]) => (
+                          <div className="ui-meter" key={k}>
+                            <Status value={k} />
+                            <progress
+                              value={Number(v)}
+                              max={Math.max(1, summary.totalTransactions || 0)}
+                            />
+                            <strong>{String(v)}</strong>
+                          </div>
+                        ),
+                      )}
+                    </section>
+                    <section className="panel">
+                      <h2>Completed transactions</h2>
+                      {Object.entries(
+                        summary.completedVolumeByCurrency || {},
+                      ).map(([k, v]) => (
+                        <p key={k}>
+                          <strong>{cash(Number(v), k)}</strong>
+                        </p>
+                      ))}
+                      {!Object.keys(summary.completedVolumeByCurrency || {})
+                        .length && <p>No completed volume.</p>}
+                    </section>
+                  </div>
                   <DashboardAnalytics user={user} />
                   <h2>Recent transactions</h2>
                   {table("transactions", summary.recentTransactions || [])}
@@ -571,17 +960,21 @@ function Portal({
               ) : (
                 <>
                   <div className="filters">
-                    {section !== "accounts" && (
+                    {
                       <input
                         aria-label="Search"
-                        placeholder="Search records"
+                        placeholder={
+                          section === "accounts"
+                            ? "Search account number or client"
+                            : "Search records"
+                        }
                         value={search}
                         onChange={(e) => {
                           setSearch(e.target.value);
                           setPage(1);
                         }}
                       />
-                    )}
+                    }
                     <select
                       aria-label="Status"
                       value={status}
@@ -620,6 +1013,23 @@ function Portal({
                     )}
                     {section === "accounts" && (
                       <>
+                        {!own && clientChoices.length > 0 && (
+                          <select
+                            aria-label="Client"
+                            value={accountFilter}
+                            onChange={(e) => {
+                              setAccountFilter(e.target.value);
+                              setPage(1);
+                            }}
+                          >
+                            <option value="">All clients</option>
+                            {clientChoices.map((c) => (
+                              <option key={c.clientId} value={c.clientId}>
+                                {c.companyName}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         <select
                           aria-label="Account type"
                           value={accountType}
@@ -650,6 +1060,59 @@ function Portal({
                     )}
                     {section === "transactions" && (
                       <>
+                        <select
+                          aria-label="Currency"
+                          value={currency}
+                          onChange={(e) => {
+                            setCurrency(e.target.value);
+                            setPage(1);
+                          }}
+                        >
+                          <option value="">All currencies</option>
+                          {options.currency.map((c) => (
+                            <option key={c}>{c}</option>
+                          ))}
+                        </select>
+                        {!own && (
+                          <>
+                            <select
+                              aria-label="Risk level"
+                              value={riskFilter}
+                              onChange={(e) => {
+                                setRiskFilter(e.target.value);
+                                setPage(1);
+                              }}
+                            >
+                              <option value="">All risk levels</option>
+                              {["Low", "Medium", "High", "Critical"].map(
+                                (x) => (
+                                  <option key={x}>{x}</option>
+                                ),
+                              )}
+                            </select>
+                            <select
+                              aria-label="Approval status"
+                              value={approvalFilter}
+                              onChange={(e) => {
+                                setApprovalFilter(e.target.value);
+                                setPage(1);
+                              }}
+                            >
+                              <option value="">All approvals</option>
+                              {[
+                                "Pending",
+                                "InReview",
+                                "Approved",
+                                "Rejected",
+                                "Escalated",
+                                "NotRequired",
+                                "LegacyProtected",
+                              ].map((x) => (
+                                <option key={x}>{x}</option>
+                              ))}
+                            </select>
+                          </>
+                        )}
                         <label>
                           From{" "}
                           <input
@@ -674,98 +1137,334 @@ function Portal({
                         </label>
                       </>
                     )}
+                    {section === "clients" && (
+                      <select
+                        aria-label="Country"
+                        value={countryFilter}
+                        onChange={(e) => {
+                          setCountryFilter(e.target.value);
+                          setPage(1);
+                        }}
+                      >
+                        <option value="">All countries</option>
+                        {options.country.map((c) => (
+                          <option key={c}>{c}</option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      className="secondary"
+                      onClick={() => navigate(section)}
+                    >
+                      Clear filters
+                    </button>
                     {accountFilter && (
                       <button
                         className="secondary"
-                        onClick={() => setAccountFilter("")}
+                        onClick={() => {
+                          setAccountFilter("");
+                          setPage(1);
+                        }}
                       >
                         Clear related-record filter
                       </button>
                     )}
                   </div>
                   {table(entity, rows)}
-                  <div className="pagination">
-                    <button
-                      disabled={page <= 1}
-                      onClick={() => setPage((p) => p - 1)}
-                    >
-                      Previous
-                    </button>
+                  <div className="ui-table-footer">
                     <span>
-                      Page {page} of {Math.max(1, pages)}
+                      {total
+                        ? `Showing ${(page - 1) * 10 + 1}–${Math.min(page * 10, total)} of ${total} records`
+                        : "No records"}
                     </span>
-                    <button
-                      disabled={page >= pages}
-                      onClick={() => setPage((p) => p + 1)}
-                    >
-                      Next
-                    </button>
+                    <Pager page={page} pages={pages} onChange={setPage} />
                   </div>
                 </>
               ))}
             {mode === "detail" && detail && (
               <section className="panel">
-                <h2>
-                  {detail.companyName ||
-                    detail.accountNumber ||
-                    detail.referenceNumber}
-                </h2>
-                <dl>
-                  {Object.keys(detail)
-                    .filter(
-                      (k) =>
-                        typeof detail[k] !== "object" || detail[k] === null,
-                    )
-                    .map((k) => (
-                      <div key={k}>
-                        <dt>{labels[k] || k}</dt>
-                        <dd>{value(detail, k)}</dd>
-                      </div>
-                    ))}
-                </dl>
+                <div className="actions">
+                  <h2>
+                    {detail.companyName ||
+                      detail.accountNumber ||
+                      detail.referenceNumber}
+                  </h2>
+                  <Status value={detail.status} />
+                  {entity === "transactions" && (
+                    <>
+                      <Status value={detail.riskLevel} />
+                      <Status value={detail.approvalStatus} />
+                    </>
+                  )}
+                </div>
+                {entity === "clients" && (
+                  <Tabs
+                    items={[
+                      { id: "overview", label: "Overview" },
+                      { id: "accounts", label: "Accounts" },
+                      { id: "contact", label: "Contact information" },
+                    ]}
+                    value={detailTab}
+                    onChange={setDetailTab}
+                  />
+                )}
+                {entity === "accounts" && (
+                  <Tabs
+                    items={[
+                      { id: "overview", label: "Overview" },
+                      { id: "history", label: "Transaction history" },
+                      { id: "details", label: "Account details" },
+                    ]}
+                    value={detailTab}
+                    onChange={setDetailTab}
+                  />
+                )}
+                {(entity === "transactions" ||
+                  detailTab === "overview" ||
+                  detailTab === "details") && (
+                  <>
+                    <h3>
+                      {entity === "clients"
+                        ? "Company information"
+                        : entity === "accounts"
+                          ? "Account information"
+                          : "Transaction information"}
+                    </h3>
+                    <Fields
+                      record={detail}
+                      render={value}
+                      keys={
+                        entity === "clients"
+                          ? [
+                              "clientId",
+                              "companyName",
+                              "registrationNumber",
+                              "industry",
+                              "country",
+                              "status",
+                              "createdAt",
+                              "updatedAt",
+                            ]
+                          : entity === "accounts"
+                            ? [
+                                "accountId",
+                                "accountNumber",
+                                "accountType",
+                                "currency",
+                                "balanceMinor",
+                                "status",
+                                "clientId",
+                                "createdAt",
+                              ]
+                            : [
+                                "transactionId",
+                                "referenceNumber",
+                                "amountMinor",
+                                "currency",
+                                "description",
+                                "status",
+                                "createdAt",
+                                "processedAt",
+                                "rejectionCode",
+                                "rejectionReason",
+                                "externalTransactionId",
+                                "externalStatus",
+                              ]
+                      }
+                    />
+                  </>
+                )}
+                {entity === "clients" && detailTab === "contact" && (
+                  <Fields
+                    record={detail}
+                    keys={["contactEmail", "contactPhone"]}
+                  />
+                )}
                 {entity === "clients" && (
                   <>
                     {can("clients.update") && (
                       <button onClick={edit}>Edit client</button>
                     )}
-                    <h2>Associated accounts</h2>
-                    {table("accounts", detail.accounts || [])}
+                    {detailTab === "overview" && (
+                      <div className="panel">
+                        <h2>Accounts summary</h2>
+                        <p>Total accounts: {detail.accounts?.length ?? 0}</p>
+                        <p>
+                          Active accounts:{" "}
+                          {
+                            (detail.accounts || []).filter(
+                              (a: RecordData) => a.status === "Active",
+                            ).length
+                          }
+                        </p>
+                        <button
+                          className="secondary"
+                          onClick={() => setDetailTab("accounts")}
+                        >
+                          View accounts
+                        </button>
+                      </div>
+                    )}
+                    {detailTab === "accounts" && (
+                      <>
+                        <h2>Associated accounts</h2>
+                        {table(
+                          "accounts",
+                          (detail.accounts || []).map((a: RecordData) => ({
+                            ...a,
+                            clientName: detail.companyName,
+                          })),
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
+                {entity === "accounts" && detailTab === "history" && (
+                  <>
+                    <h2>Recent transactions</h2>
+                    {table("transactions", accountHistory)}
                   </>
                 )}
                 {entity === "accounts" && (
                   <div className="actions">
-                    {!own && (
+                    {!own && can("clients.read") && (
                       <button onClick={() => open("clients", detail.clientId)}>
                         View owner
                       </button>
                     )}
-                    <button
-                      onClick={() => navigate("transactions", detail.accountId)}
-                    >
-                      View transaction history
-                    </button>
+                    {can(
+                      own ? "transactions.own.read" : "transactions.read",
+                    ) && (
+                      <button
+                        onClick={() =>
+                          navigate("transactions", detail.accountId)
+                        }
+                      >
+                        View transaction history
+                      </button>
+                    )}
+                  </div>
+                )}
+                {entity === "transactions" && (
+                  <div className="ui-detail-grid">
+                    <section className="panel">
+                      <h2>Account details</h2>
+                      {["sourceAccount", "destinationAccount"].map((k) => (
+                        <div key={k}>
+                          <h3>
+                            {k === "sourceAccount"
+                              ? "From account"
+                              : "To account"}
+                          </h3>
+                          <p>
+                            {detail[k]?.accountNumber ??
+                              "Restricted or unavailable"}
+                          </p>
+                          {detail[k] && (
+                            <Fields
+                              record={detail[k]}
+                              keys={["accountType", "currency", "status"]}
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </section>
+                    <section className="panel">
+                      <h2>Processing result</h2>
+                      <Status value={detail.status} />
+                      <p>
+                        {(
+                          {
+                            Pending:
+                              "Awaiting processing and applicable approvals.",
+                            Processing:
+                              "This transaction is currently being processed.",
+                            Completed: "Internal ledger processing completed.",
+                            Rejected:
+                              "Transaction rejected; inspect the recorded reason.",
+                          } as Record<string, string>
+                        )[detail.status] ||
+                          "Review the recorded transaction status."}
+                      </p>
+                      {detail.rejectionReason && (
+                        <p role="alert">{detail.rejectionReason}</p>
+                      )}
+                      <Fields
+                        record={detail}
+                        keys={[
+                          "riskScore",
+                          "riskLevel",
+                          "approvalStatus",
+                          "externalStatus",
+                        ]}
+                      />
+                    </section>
                   </div>
                 )}
                 {entity === "transactions" && (
                   <div className="actions">
-                    {(!own || detail.sourceAccount) && (
-                      <button
-                        className="secondary"
-                        onClick={() => open("accounts", detail.sourceAccountId)}
-                      >
-                        Source account
-                      </button>
-                    )}
-                    {(!own || detail.destinationAccount) && (
-                      <button
-                        className="secondary"
-                        onClick={() =>
-                          open("accounts", detail.destinationAccountId)
-                        }
-                      >
-                        Destination account
-                      </button>
-                    )}
+                    {can(own ? "accounts.own.read" : "accounts.read") &&
+                      (!own || detail.sourceAccount) && (
+                        <button
+                          className="secondary"
+                          onClick={() =>
+                            open("accounts", detail.sourceAccountId)
+                          }
+                        >
+                          Source account
+                        </button>
+                      )}
+                    {can(own ? "accounts.own.read" : "accounts.read") &&
+                      (!own || detail.destinationAccount) && (
+                        <button
+                          className="secondary"
+                          onClick={() =>
+                            open("accounts", detail.destinationAccountId)
+                          }
+                        >
+                          Destination account
+                        </button>
+                      )}
+                    {!own &&
+                      detail.riskAssessmentId &&
+                      can("risk.assessments.read") && (
+                        <button
+                          className="secondary"
+                          onClick={() => {
+                            navigateRisk(
+                              "risk-assessments",
+                              false,
+                              detail.riskAssessmentId,
+                            );
+                            pathTo(
+                              "/risk/assessments/" +
+                                encodeURIComponent(detail.riskAssessmentId),
+                            );
+                          }}
+                        >
+                          View risk assessment
+                        </button>
+                      )}
+                    {!own &&
+                      detail.approvalWorkflowId &&
+                      can("approvals.read") && (
+                        <button
+                          className="secondary"
+                          onClick={() => {
+                            navigateRisk(
+                              "approval-workflows",
+                              false,
+                              detail.approvalWorkflowId,
+                            );
+                            pathTo(
+                              "/approvals/queue/" +
+                                encodeURIComponent(detail.approvalWorkflowId),
+                            );
+                          }}
+                        >
+                          View approval workflow
+                        </button>
+                      )}
                     {can("transactions.process") &&
                       detail.status === "Pending" &&
                       ["Approved", "NotRequired"].includes(
@@ -816,11 +1515,85 @@ function Portal({
               </section>
             )}
             {(mode === "create" || mode === "edit") && (
-              <form className="panel form" onSubmit={submit}>
+              <form className="panel form ui-entity-form" onSubmit={submit}>
+                <h2>
+                  {mode === "edit" ? "Edit" : "Register"}{" "}
+                  {entity === "clients"
+                    ? "corporate client"
+                    : entity === "accounts"
+                      ? "financial account"
+                      : "financial transfer"}
+                </h2>
                 {formKeys.map((k) => (
                   <label key={k}>
                     {labels[k] || k}
-                    {options[k] ? (
+                    {entity === "transactions" &&
+                    ["sourceAccountId", "destinationAccountId"].includes(k) ? (
+                      <>
+                        <input
+                          required
+                          aria-invalid={!!transferErrors[k]}
+                          list="transfer-accounts"
+                          value={form[k] ?? ""}
+                          onChange={(e) => {
+                            const a = transferAccounts.find(
+                              (x) => x.accountId === e.target.value,
+                            );
+                            setForm({
+                              ...form,
+                              [k]: e.target.value,
+                              ...(k === "sourceAccountId" && a
+                                ? { currency: a.currency }
+                                : {}),
+                            });
+                          }}
+                        />
+                        <small>
+                          {(k === "sourceAccountId" ? source : destination)
+                            ? "Balance: " +
+                              cash(
+                                (k === "sourceAccountId"
+                                  ? source
+                                  : destination)!.balanceMinor,
+                                (k === "sourceAccountId"
+                                  ? source
+                                  : destination)!.currency,
+                              )
+                            : "Enter account ID or choose a listed account."}
+                        </small>
+                      </>
+                    ) : k === "description" ? (
+                      <>
+                        <textarea
+                          required
+                          maxLength={250}
+                          rows={3}
+                          value={form[k] ?? ""}
+                          onChange={(e) =>
+                            setForm({ ...form, [k]: e.target.value })
+                          }
+                        />
+                        <small>{String(form[k] ?? "").length}/250</small>
+                      </>
+                    ) : k === "clientId" && clientChoices.length > 0 ? (
+                      <>
+                        <input
+                          required
+                          list="client-choices"
+                          value={form[k] ?? ""}
+                          onChange={(e) =>
+                            setForm({ ...form, [k]: e.target.value })
+                          }
+                        />
+                        <datalist id="client-choices">
+                          {clientChoices.map((c) => (
+                            <option key={c.clientId} value={c.clientId}>
+                              {c.companyName}
+                            </option>
+                          ))}
+                        </datalist>
+                      </>
+                    ) : options[k] ? (
                       <select
                         required
                         value={form[k] ?? ""}
@@ -837,6 +1610,7 @@ function Portal({
                       <input
                         required
                         type={k === "contactEmail" ? "email" : "text"}
+                        aria-invalid={!!transferErrors[k]}
                         inputMode={k.endsWith("Minor") ? "decimal" : undefined}
                         value={form[k] ?? ""}
                         onChange={(e) =>
@@ -844,11 +1618,49 @@ function Portal({
                         }
                       />
                     )}
+                    {transferErrors[k] && (
+                      <small role="alert" className="field-error">
+                        {transferErrors[k]}
+                      </small>
+                    )}
                   </label>
                 ))}
-                <button disabled={busy}>
-                  {busy ? "Saving…" : "Save record"}
-                </button>
+                {entity === "transactions" && (
+                  <>
+                    <datalist id="transfer-accounts">
+                      {transferAccounts.map((a) => (
+                        <option key={a.accountId} value={a.accountId}>
+                          {a.accountNumber} — {a.currency}
+                        </option>
+                      ))}
+                    </datalist>
+                    <p className="notice">
+                      An idempotency key is reused when retrying the same
+                      request. Risk and approval requirements are evaluated by
+                      the server.
+                    </p>
+                  </>
+                )}
+                <div className="actions ui-form-actions">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => navigate(section)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    disabled={busy || Object.keys(transferErrors).length > 0}
+                  >
+                    {busy
+                      ? "Saving…"
+                      : mode === "edit"
+                        ? "Save changes"
+                        : entity === "transactions"
+                          ? "Create transfer"
+                          : "Register " + entity.slice(0, -1)}
+                  </button>
+                </div>
               </form>
             )}
           </>
