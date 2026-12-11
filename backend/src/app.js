@@ -1,3 +1,4 @@
+import { requestContext } from "./middleware/request-context.js";
 import { mountIntegrations } from "./routes/integrations.js";
 import { mountReports } from "./routes/reports.js";
 import {
@@ -92,8 +93,9 @@ function validateClient(b, partial = false) {
 }
 export function createApp() {
   const app = express();
+  app.use(requestContext());
   app.use(
-    cors({ origin: process.env.FRONTEND_ORIGIN || "http://localhost:8080" }),
+    cors({ origin: process.env.FRONTEND_ORIGIN || "http://localhost:8080", exposedHeaders: ["X-Request-ID"] }),
   );
   app.use(express.json({ limit: "64kb" }));
   mountSecurity(app);
@@ -399,7 +401,7 @@ export function createApp() {
   app.use((e, req, res, next) => {
     if (res.headersSent) return next(e);
     const status = e.code === 11000 ? 409 : e.status || 500;
-    if (status >= 500) console.error("Request failed", e.code || e.name);
+
     res
       .status(status)
       .json({

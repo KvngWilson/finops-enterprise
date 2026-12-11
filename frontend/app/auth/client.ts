@@ -41,12 +41,34 @@ export async function secureFetch(
     window.dispatchEvent(new Event("finops-unauthenticated"));
   return r;
 }
-export async function requestJson(path: string, options: RequestInit = {}) {
-  const r = await secureFetch(path, options);
-  const j = r.status === 204 ? {} : await r.json();
-  if (!r.ok) throw Error(j.error?.message || "Request failed");
-  return j;
+export class ApiRequestError extends Error {
+  constructor(message: string, public readonly status: number, public readonly code: string, public readonly retryAfter: string | null = null) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
 }
-export function call(path: string, method = "GET", body?: unknown) {
-  return requestJson(path, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+// Untyped legacy callers are migrated feature by feature. New feature clients
+// must supply their explicit response type.
+export async function requestJson<T = any>(path: string, options: RequestInit = {}): Promise<T> {
+  const r = await secureFetch(path, options);
+  let j: unknown;
+  try {
+    j = r.status === 204 ? {} : await r.json();
+  } catch {
+    if (r.ok) throw new ApiRequestError("Invalid JSON response", r.status, "INVALID_RESPONSE");
+  }
+  if (!r.ok) {
+    const error = j && typeof j === "object" && "error" in j && j.error &&
+      typeof j.error === "object" ? j.error as Record<string, unknown> : {};
+    throw new ApiRequestError(
+      typeof error.message === "string" ? error.message : `Request failed (${r.status})`,
+      r.status,
+      typeof error.code === "string" ? error.code : "REQUEST_FAILED",
+      r.headers.get("Retry-After"),
+    );
+  }
+  return j as T;
+}
+export function call<T = any>(path: string, method = "GET", body?: unknown) {
+  return requestJson<T>(path, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
 }

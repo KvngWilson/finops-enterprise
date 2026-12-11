@@ -9,6 +9,10 @@ on:
         type: choice
         options: [hosted, self-hosted]
         default: hosted
+      dependency_audit:
+        description: Run npm advisory checks (high severity threshold)
+        type: boolean
+        default: false
       capture_gallery:
         description: Capture synthetic-data portfolio screenshots
         type: boolean
@@ -73,6 +77,11 @@ jobs:
           npm ci
           npm run typecheck
           npm test
+      - name: Dependency advisory checks
+        if: github.event_name == 'workflow_dispatch' && inputs.dependency_audit
+        run: |
+          (cd backend && npm audit --package-lock-only --omit=dev --audit-level=high)
+          (cd frontend && npm audit --package-lock-only --audit-level=high)
       - name: Build and start the full stack
         run: docker compose up --build -d --wait --wait-timeout 300
       - name: Verify readiness and protected API

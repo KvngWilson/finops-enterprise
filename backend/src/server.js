@@ -1,3 +1,4 @@
+import { createShutdown } from "./shutdown.js";
 import { initializeIntegration } from "./services/integration.js";
 import { initializeSecurity } from "./security/index.js";
 import { upgradeRisk } from "./risk.js";
@@ -8,10 +9,5 @@ await initializeIntegration();
 await upgradeRisk();
 await initializeSecurity();
 const server = createApp().listen(Number(process.env.PORT || 3000), "0.0.0.0");
-for (const signal of ["SIGINT", "SIGTERM"])
-  process.once(signal, () =>
-    server.close(async () => {
-      await client.close();
-      process.exit(0);
-    }),
-  );
+const shutdown = createShutdown(server, client);
+for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, shutdown);
