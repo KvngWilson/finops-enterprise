@@ -6,7 +6,7 @@ test(
   { skip: !process.env.RUN_INTEGRATION },
   async () => {
     process.env.MONGODB_DATABASE =
-      "finops_a4_" + randomUUID().replaceAll("-", "");
+      "finops_auth_" + randomUUID().replaceAll("-", "");
     process.env.BOOTSTRAP_ADMIN_EMAIL = "admin@test.example";
     process.env.BOOTSTRAP_ADMIN_PASSWORD = "SecurityTest123!";
     const { client, db, connect } = await import("../src/db.js");

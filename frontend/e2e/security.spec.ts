@@ -1,21 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
-const admin = process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@finops.example",
-  password = process.env.BOOTSTRAP_ADMIN_PASSWORD;
-async function login(page: Page, mode = "session") {
-  await page.goto("/");
-  await page.getByLabel("Email", { exact: true }).fill(admin);
-  await page.getByLabel("Password", { exact: true }).fill(password!);
-  await page.getByLabel("Authentication mode").selectOption(mode);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Identity & security" }),
-  ).toBeVisible();
-}
-test.skip(
-  !password,
-  "Set BOOTSTRAP_ADMIN_PASSWORD in the shell to match deployment",
-);
+import { login, admin, adminPassword, capture } from "./helpers";
 test("session authentication, refresh, permission-protected API and logout", async ({
   page,
   request,
@@ -36,7 +20,7 @@ test("session authentication, refresh, permission-protected API and logout", asy
 test("JWT login survives refresh using rotated HttpOnly refresh cookie", async ({
   page,
 }) => {
-  await login(page, "jwt");
+  await login(page, admin, adminPassword(), "jwt");
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Identity & security" }),
@@ -44,21 +28,12 @@ test("JWT login survives refresh using rotated HttpOnly refresh cookie", async (
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
-test("capture required screens", async ({ page }) => {
+test("Identity management workflows", async ({ page }) => {
   test.setTimeout(120_000);
-  await mkdir("screenshots", { recursive: true });
-  const capture = async (name: string) => {
-    await page.screenshot({
-      path: `screenshots/${name}.png`,
-      fullPage: true,
-      animations: "disabled",
-      caret: "hide",
-      timeout: 10000,
-    });
-  };
+  const screenshot = (name: string) => capture(page, `identity-${name}`);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  await capture("01-login");
+  await screenshot("01-login");
   for (const [button, back, name] of [
     ["Forgot password", "Back to sign in", "02-forgot-password"],
     ["Accept invitation", "Back to sign in", "03-accept-invitation"],
@@ -66,7 +41,7 @@ test("capture required screens", async ({ page }) => {
   ]) {
     await page.getByRole("button", { name: button, exact: true }).click();
     await expect(page.getByRole("button", { name: back, exact: true })).toBeVisible();
-    await capture(name);
+    await screenshot(name);
     await page.getByRole("button", { name: back, exact: true }).click();
     await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   }
@@ -76,7 +51,7 @@ test("capture required screens", async ({ page }) => {
       hasText: /external authentication failed/i,
     }),
   ).toBeVisible();
-  await capture("05-authentication-error");
+  await screenshot("05-authentication-error");
   await login(page);
   await page.getByRole("button", { name: "Identity & security" }).click();
   await expect(page.getByText("Identity & access management")).toBeVisible();
@@ -168,7 +143,7 @@ test("capture required screens", async ({ page }) => {
         await button.click();
       }
       await expect(screen.ready).toBeVisible({ timeout: 10_000 });
-      await capture(screen.name);
+      await screenshot(screen.name);
     });
   }
   // Capture user creation and editing once, after all seven tabs.
@@ -200,7 +175,7 @@ test("capture required screens", async ({ page }) => {
       timeout: 10000,
     });
     await expect(adminRow).toBeVisible();
-    await capture("13-create-user");
+    await screenshot("13-create-user");
     const editButton = adminRow.getByRole("button", {
       name: "View / edit",
       exact: true,
@@ -216,6 +191,6 @@ test("capture required screens", async ({ page }) => {
     ).toBeVisible({
       timeout: 10000,
     });
-    await capture("14-user-details-edit");
+    await screenshot("14-user-details-edit");
   });
 });

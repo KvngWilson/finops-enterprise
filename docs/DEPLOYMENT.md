@@ -56,3 +56,9 @@ Before changing data schemas or authentication configuration, take tested backup
 ## Deployment boundary
 
 This configuration is for local testing. Do not expose it to the internet or load real customer information. Keycloak runs in development mode, MongoDB uses an unauthenticated internal replica set, and the current deployment does not provide TLS, high availability, production key management or tested disaster recovery. See [Roadmap](ROADMAP.md) before planning a public environment.
+
+## CI/CD runners
+
+CI defaults to GitHub-hosted Ubuntu. On trusted `main`, manually dispatch CI with `runner=self-hosted` to use a Linux runner labelled `finops-ci`. Configure the `self-hosted-ci` environment and restrict runner access. Never run untrusted pull requests on persistent runners. CI uses a disposable Compose project and ports 3129/8082.
+
+CD publishes images to GHCR after successful trusted main CI. Set `FINOPS_PUBLISH_RUNNER=self-hosted` to publish on the dedicated CI runner (default hosted). Set `ENABLE_FINOPS_DEPLOYMENT=true` to enable deployment on a separate Linux runner labelled `finops-deploy`. Configure the production environment and protect deployment secrets. Required secrets include `BOOTSTRAP_ADMIN_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_CLIENT_SECRET`, and `MFA_ENCRYPTION_KEY` (64 hex characters, persistent across deployments). See `.env.example` for optional provider settings. Use `compose.registry.yaml` only for registry deployment.

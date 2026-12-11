@@ -6,7 +6,7 @@ test(
   { skip: !process.env.RUN_INTEGRATION },
   async () => {
     process.env.MONGODB_DATABASE =
-      "finops_a3_" + randomUUID().replaceAll("-", "");
+      "finops_risk_" + randomUUID().replaceAll("-", "");
     const { client, db, connect, accounts, clients, transactions } =
       await import("../src/db.js");
     const { risk, upgradeRisk } = await import("../src/risk.js");

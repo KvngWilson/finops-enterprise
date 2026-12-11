@@ -1,316 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { AppError } from "../domain/errors.js";
+import { fail } from "../domain/errors.js";
+import {
+  RISK_RULES,
+  DEFAULT_THRESHOLDS,
+  APPROVAL_STAGES,
+  ACTORS,
+  DEFAULT_POLICY,
+  DEFAULT_APPROVAL_POLICY,
+  validateThresholds,
+  validateRules,
+  stageList,
+} from "../domain/risk-policy.js";
 import { evaluateRiskPolicy } from "../domain/risk-engine.js";
+import { createRiskQueries } from "./risk-queries.js";
+import { page } from "./risk-query-utils.js";
 import { createRiskRepositories } from "../repositories/risk-repositories.js";
 
 const now = () => new Date();
 const iso = (d = now()) => d.toISOString();
-const fail = (status, code, message, fields) => {
-  throw new AppError(status, code, message, fields);
-};
-const RISK_RULES = [
-  {
-    ruleId: "RISK-001",
-    description:
-      "Transfer amount is at least 10,000 in the transaction currency",
-    points: 15,
-    type: "amount",
-    thresholdMajor: 10000,
-  },
-  {
-    ruleId: "RISK-002",
-    description:
-      "Transfer amount is at least 50,000 in the transaction currency",
-    points: 20,
-    type: "amount",
-    thresholdMajor: 50000,
-  },
-  {
-    ruleId: "RISK-003",
-    description:
-      "Transfer amount is at least 100,000 in the transaction currency",
-    points: 25,
-    type: "amount",
-    thresholdMajor: 100000,
-  },
-  {
-    ruleId: "RISK-004",
-    description:
-      "At least five completed outgoing transfers in the preceding 24 hours",
-    points: 15,
-    type: "count",
-    threshold: 5,
-  },
-  {
-    ruleId: "RISK-005",
-    description:
-      "Completed outgoing transfer volume in the preceding 24 hours is at least 100,000",
-    points: 20,
-    type: "volume",
-    thresholdMajor: 100000,
-  },
-  {
-    ruleId: "RISK-006",
-    description: "Transfer amount exceeds 50% of the source account balance",
-    points: 15,
-    type: "balanceRatio",
-    threshold: 0.5,
-  },
-  {
-    ruleId: "RISK-007",
-    description: "Source client status is not Active",
-    points: 30,
-    type: "sourceClientStatus",
-  },
-  {
-    ruleId: "RISK-008",
-    description: "Destination client status is not Active",
-    points: 30,
-    type: "destinationClientStatus",
-  },
-];
-const DEFAULT_THRESHOLDS = [
-  { level: "Low", min: 0, max: 24, approvalRequired: false },
-  { level: "Medium", min: 25, max: 49, approvalRequired: true },
-  { level: "High", min: 50, max: 74, approvalRequired: true },
-  { level: "Critical", min: 75, max: 100, approvalRequired: true },
-];
-const APPROVAL_STAGES = {
-  Low: [],
-  Medium: ["OperationsReviewer"],
-  High: ["OperationsReviewer", "SeniorReviewer"],
-  Critical: ["SeniorReviewer", "ComplianceReviewer"],
-};
-const ACTORS = [
-  {
-    actorId: "ACTOR-OLIVIA-CHEN",
-    name: "Olivia Chen",
-    role: "OperationsReviewer",
-    active: true,
-  },
-  {
-    actorId: "ACTOR-DANIEL-BROOKS",
-    name: "Daniel Brooks",
-    role: "SeniorReviewer",
-    active: true,
-  },
-  {
-    actorId: "ACTOR-PRIYA-SHAH",
-    name: "Priya Shah",
-    role: "ComplianceReviewer",
-    active: true,
-  },
-  {
-    actorId: "ACTOR-MORGAN-LEE",
-    name: "Morgan Lee",
-    role: "PolicyAdministrator",
-    active: true,
-  },
-  {
-    actorId: "ACTOR-AVERY-PATEL",
-    name: "Avery Patel",
-    role: "SeniorReviewer",
-    active: true,
-  },
-  {
-    actorId: "ACTOR-SOFIA-RIVERA",
-    name: "Sofia Rivera",
-    role: "ComplianceReviewer",
-    active: true,
-  },
-];
-const DEFAULT_POLICY = {
-  policyKey: "default-risk-v1",
-  policyId: "RISK-POLICY-DEFAULT-CAD-USD",
-  version: 1,
-  name: "Default Transfer Risk Policy",
-  description:
-    "Default additive risk scoring policy for CAD and USD transfers.",
-  currencies: ["CAD", "USD"],
-  status: "Active",
-  effectiveFrom: iso(),
-  effectiveTo: null,
-  thresholds: DEFAULT_THRESHOLDS,
-  rules: RISK_RULES,
-  createdAt: iso(),
-  updatedAt: iso(),
-  createdBy: "SYSTEM",
-};
-const DEFAULT_APPROVAL_POLICY = {
-  policyId: "APPROVAL-POLICY-DEFAULT",
-  version: 1,
-  name: "Default Risk Approval Routing",
-  status: "Active",
-  routes: APPROVAL_STAGES,
-  createdAt: iso(),
-  updatedAt: iso(),
-  createdBy: "SYSTEM",
-};
-
-function validateThresholds(thresholds) {
-  if (!Array.isArray(thresholds) || thresholds.length !== 4)
-    fail(400, "INVALID_POLICY", "Exactly four risk thresholds are required.");
-  const sorted = [...thresholds].sort((a, b) => a.min - b.min);
-  let next = 0;
-  for (const t of sorted) {
-    if (
-      !Number.isInteger(t.min) ||
-      !Number.isInteger(t.max) ||
-      t.min !== next ||
-      t.max < t.min ||
-      t.max > 100 ||
-      t.level !== ["Low", "Medium", "High", "Critical"][sorted.indexOf(t)] ||
-      t.approvalRequired !== (t.level !== "Low")
-    )
-      fail(
-        400,
-        "INVALID_POLICY",
-        "Thresholds must cover 0–100 without gaps or overlaps.",
-      );
-    next = t.max + 1;
-  }
-  if (
-    sorted.some(
-      (t, i) =>
-        t.min !== DEFAULT_THRESHOLDS[i].min ||
-        t.max !== DEFAULT_THRESHOLDS[i].max,
-    )
-  )
-    fail(
-      400,
-      "INVALID_POLICY",
-      "Assignment 4 fixes mandatory risk bands at 0–24, 25–49, 50–74, 75–100.",
-    );
-  if (next !== 101)
-    fail(
-      400,
-      "INVALID_POLICY",
-      "Thresholds must cover the complete 0–100 score range.",
-    );
-}
-function validateRules(rules) {
-  if (!Array.isArray(rules) || rules.length < 8)
-    fail(
-      400,
-      "INVALID_POLICY",
-      "All eight default risk rules must be configured.",
-    );
-  const ids = new Set();
-  for (const r of rules) {
-    if (
-      !r.ruleId ||
-      ids.has(r.ruleId) ||
-      !Number.isInteger(r.points) ||
-      r.points < 0 ||
-      r.points > 100
-    )
-      fail(
-        400,
-        "INVALID_POLICY",
-        "Each rule needs a unique ID and integer points from 0 to 100.",
-      );
-    if (!RISK_RULES.some((required) => required.ruleId === r.ruleId))
-      fail(400, "INVALID_POLICY", `Unsupported risk rule ${r.ruleId}.`);
-    if (
-      ["RISK-001", "RISK-002", "RISK-003", "RISK-005"].includes(r.ruleId) &&
-      !(
-        (Number.isFinite(r.thresholdMajor) && r.thresholdMajor > 0) ||
-        (Number.isSafeInteger(r.thresholdMinor) && r.thresholdMinor > 0)
-      )
-    )
-      fail(
-        400,
-        "INVALID_POLICY",
-        `${r.ruleId} requires a positive major- or minor-unit threshold.`,
-      );
-    if (
-      r.ruleId === "RISK-004" &&
-      (!Number.isInteger(r.threshold) || r.threshold < 1)
-    )
-      fail(
-        400,
-        "INVALID_POLICY",
-        "RISK-004 requires a positive transaction-count threshold.",
-      );
-    if (
-      r.ruleId === "RISK-006" &&
-      !(typeof r.threshold === "number" && r.threshold >= 0 && r.threshold <= 1)
-    )
-      fail(
-        400,
-        "INVALID_POLICY",
-        "RISK-006 threshold must be a ratio from 0 to 1.",
-      );
-    ids.add(r.ruleId);
-  }
-  for (const r of RISK_RULES)
-    if (!ids.has(r.ruleId))
-      fail(400, "INVALID_POLICY", `Missing required rule ${r.ruleId}.`);
-}
-function stageList(level, routes = APPROVAL_STAGES) {
-  const roles = routes[level] ?? APPROVAL_STAGES[level] ?? [];
-  if (!Array.isArray(roles))
-    fail(
-      500,
-      "INVALID_APPROVAL_POLICY",
-      `Approval route for ${level} must be an array.`,
-    );
-  const expectedStages = { Low: 0, Medium: 1, High: 2, Critical: 2 };
-  if (
-    roles.length !== expectedStages[level] ||
-    roles.some((r, i) => r !== APPROVAL_STAGES[level][i])
-  )
-    fail(
-      500,
-      "INVALID_APPROVAL_POLICY",
-      `Approval route for ${level} must contain ${expectedStages[level]} stage(s).`,
-    );
-  const validRoles = [
-    "OperationsReviewer",
-    "SeniorReviewer",
-    "ComplianceReviewer",
-  ];
-  if (roles.some((role) => !validRoles.includes(role)))
-    fail(
-      500,
-      "INVALID_APPROVAL_POLICY",
-      `Approval route for ${level} contains an unsupported role.`,
-    );
-  return roles.map((role, i) => ({
-    stageNumber: i + 1,
-    requiredRole: role,
-    status: i === 0 ? "Pending" : "Waiting",
-  }));
-}
-function safePage(q = {}) {
-  const page = Math.max(1, Math.min(100000, Number.parseInt(q.page, 10) || 1));
-  const pageSize = Math.max(
-    1,
-    Math.min(100, Number.parseInt(q.pageSize, 10) || 20),
-  );
-  return { page, pageSize };
-}
-function page(items, q) {
-  const { page, pageSize } = safePage(q);
-  return {
-    data: items.slice((page - 1) * pageSize, page * pageSize),
-    pagination: {
-      page,
-      pageSize,
-      total: items.length,
-      totalPages: Math.ceil(items.length / pageSize),
-    },
-  };
-}
-function dateFilter(value, field, end = false) {
-  if (value === undefined || value === "") return undefined;
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
-    fail(400, "INVALID_DATE", `${field} must use YYYY-MM-DD.`);
-  const d = new Date(`${value}T${end ? "23:59:59.999" : "00:00:00.000"}Z`);
-  if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0, 10) !== value)
-    fail(400, "INVALID_DATE", `${field} must be a valid calendar date.`);
-  return d.toISOString();
-}
 function validateTransfer(body) {
   body = body ?? {};
   const allowed = [
@@ -356,7 +63,7 @@ function validateTransfer(body) {
     fail(
       400,
       "INVALID_TRANSFER",
-      "An idempotencyKey of 8–120 characters is required.",
+      "An idempotencyKey of 1–128 characters is required.",
     );
 }
 async function getClient(clients, account, session) {
@@ -504,7 +211,10 @@ export function createRiskApprovalService(database) {
   }
   async function listPolicies(q = {}) {
     const rows = await policies
-      .find(q.status ? { status: q.status } : {})
+      .find({
+        ...(q.status ? { status: q.status } : {}),
+        ...(q.policyId ? { policyId: q.policyId } : {}),
+      })
       .sort({ policyId: 1, version: -1 })
       .toArray();
     return page(rows, q);
@@ -820,7 +530,7 @@ export function createRiskApprovalService(database) {
             processedAt: null,
             rejectionReason: null,
             idempotencyKey: body.idempotencyKey,
-            origin: "Assignment3",
+            origin: "RiskWorkflow",
           };
         const policy = await activeRiskPolicy(body.currency, session);
         const assessment = await evaluateRisk(
@@ -906,7 +616,7 @@ export function createRiskApprovalService(database) {
       fail(
         409,
         "RISK_ASSESSMENT_REQUIRED",
-        "Historical transactions without an Assignment 3 assessment are protected from execution.",
+        "Historical transactions without a recorded risk assessment are protected from execution.",
       );
     const assessment = await assessments.findOne(
       { assessmentId: t.riskAssessmentId, transactionId: id },
@@ -971,7 +681,7 @@ export function createRiskApprovalService(database) {
       fail(
         400,
         "IDEMPOTENCY_REQUIRED",
-        "An idempotencyKey of 8–120 characters is required.",
+        "An idempotencyKey of 1–128 characters is required.",
       );
     if (comments.length > 1000)
       fail(
@@ -1235,245 +945,8 @@ export function createRiskApprovalService(database) {
   async function escalate(workflowId, body) {
     return submitDecision(workflowId, { ...body, decision: "Escalated" });
   }
-  async function getWorkflow(id) {
-    const w = await workflows.findOne({
-      $or: [{ workflowId: id }, { transactionId: id }],
-    });
-    if (!w) fail(404, "NOT_FOUND", "Approval workflow not found.");
-    const history = await decisions
-      .find({ workflowId: w.workflowId })
-      .sort({ decidedAt: 1 })
-      .toArray();
-    return {
-      ...w,
-      decisions: history,
-      transaction: await txs.findOne({ transactionId: w.transactionId }),
-    };
-  }
-  async function listWorkflows(q = {}) {
-    const filter = {};
-    if (q.queue === "true")
-      filter.status = q.status ?? { $in: ["Pending", "InReview", "Escalated"] };
-    else if (q.status) filter.status = q.status;
-    if (q.riskLevel) {
-      const t = await txs
-        .find({ riskLevel: q.riskLevel })
-        .project({ transactionId: 1 })
-        .toArray();
-      filter.transactionId = { $in: t.map((x) => x.transactionId) };
-    }
-    let rows = await workflows.find(filter).sort({ updatedAt: -1 }).toArray();
-    const enriched = await Promise.all(
-      rows.map(async (w) => ({
-        ...w,
-        transaction: await txs.findOne(
-          { transactionId: w.transactionId },
-          {
-            projection: {
-              referenceNumber: 1,
-              amountMinor: 1,
-              currency: 1,
-              riskLevel: 1,
-              riskScore: 1,
-              status: 1,
-              approvalStatus: 1,
-            },
-          },
-        ),
-      })),
-    );
-    let filtered = enriched;
-    if (q.role)
-      filtered = filtered.filter(
-        (w) =>
-          w.requiredStages.find((s) => s.stageNumber === w.currentStage)
-            ?.requiredRole === q.role,
-      );
-    if (q.search)
-      filtered = filtered.filter((w) =>
-        (w.transaction?.referenceNumber ?? "")
-          .toLowerCase()
-          .includes(String(q.search).toLowerCase()),
-      );
-    if (q.minAmount !== undefined)
-      filtered = filtered.filter(
-        (w) => (w.transaction?.amountMinor ?? 0) >= Number(q.minAmount),
-      );
-    if (q.maxAmount !== undefined)
-      filtered = filtered.filter(
-        (w) => (w.transaction?.amountMinor ?? 0) <= Number(q.maxAmount),
-      );
-    const from = dateFilter(q.from, "from"),
-      to = dateFilter(q.to, "to", true);
-    if (from && to && from > to)
-      fail(400, "INVALID_DATE_RANGE", "from must not follow to.");
-    for (const key of ["minAmount", "maxAmount"])
-      if (
-        q[key] !== undefined &&
-        (!Number.isSafeInteger(Number(q[key])) || Number(q[key]) < 0)
-      )
-        fail(
-          400,
-          "INVALID_AMOUNT",
-          `${key} must be a non-negative integer in minor units.`,
-        );
-    if (
-      q.minAmount !== undefined &&
-      q.maxAmount !== undefined &&
-      Number(q.minAmount) > Number(q.maxAmount)
-    )
-      fail(400, "INVALID_AMOUNT_RANGE", "minAmount must not exceed maxAmount.");
-    if (from) filtered = filtered.filter((w) => w.createdAt >= from);
-    if (to) filtered = filtered.filter((w) => w.createdAt <= to);
-    const direction = q.order === "asc" ? 1 : -1;
-    const sorters = {
-      createdAt: (a, b) => a.createdAt.localeCompare(b.createdAt),
-      updatedAt: (a, b) => a.updatedAt.localeCompare(b.updatedAt),
-      amount: (a, b) =>
-        (a.transaction?.amountMinor ?? 0) - (b.transaction?.amountMinor ?? 0),
-      riskScore: (a, b) =>
-        (a.transaction?.riskScore ?? 0) - (b.transaction?.riskScore ?? 0),
-    };
-    filtered.sort(sorters[q.sort] ?? sorters.updatedAt);
-    if (direction === -1) filtered.reverse();
-    return page(filtered, q);
-  }
-  async function listAssessments(q = {}) {
-    const filter = {};
-    if (q.riskLevel) filter.riskLevel = q.riskLevel;
-    if (q.transactionId) filter.transactionId = q.transactionId;
-    if (q.minScore !== undefined || q.maxScore !== undefined)
-      filter.riskScore = {
-        ...(q.minScore !== undefined ? { $gte: Number(q.minScore) } : {}),
-        ...(q.maxScore !== undefined ? { $lte: Number(q.maxScore) } : {}),
-      };
-    const from = dateFilter(q.from, "from"),
-      to = dateFilter(q.to, "to", true);
-    if (from && to && from > to)
-      fail(400, "INVALID_DATE_RANGE", "from must not follow to.");
-    if (from || to)
-      filter.assessedAt = {
-        ...(from ? { $gte: from } : {}),
-        ...(to ? { $lte: to } : {}),
-      };
-    for (const key of ["minScore", "maxScore"])
-      if (
-        q[key] !== undefined &&
-        (!Number.isInteger(Number(q[key])) ||
-          Number(q[key]) < 0 ||
-          Number(q[key]) > 100)
-      )
-        fail(400, "INVALID_SCORE", `${key} must be an integer from 0 to 100.`);
-    if (
-      q.minScore !== undefined &&
-      q.maxScore !== undefined &&
-      Number(q.minScore) > Number(q.maxScore)
-    )
-      fail(400, "INVALID_SCORE_RANGE", "minScore must not exceed maxScore.");
-    const sort =
-      q.sort === "riskScore"
-        ? { riskScore: -1, assessedAt: -1 }
-        : { assessedAt: -1 };
-    let rows = await assessments.find(filter).sort(sort).toArray();
-    if (q.search) {
-      const tx = await txs
-        .find({
-          referenceNumber: {
-            $regex: String(q.search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-            $options: "i",
-          },
-        })
-        .project({ transactionId: 1 })
-        .toArray();
-      const ids = new Set(tx.map((x) => x.transactionId));
-      rows = rows.filter((x) => ids.has(x.transactionId));
-    }
-    return page(rows, q);
-  }
-  async function getAssessment(id) {
-    const a = await assessments.findOne({
-      $or: [{ assessmentId: id }, { transactionId: id }],
-    });
-    if (!a) fail(404, "NOT_FOUND", "Risk assessment not found.");
-    return a;
-  }
-  async function dashboard() {
-    const [risk, workflow, transactionCount] = await Promise.all([
-      assessments.find({}).toArray(),
-      workflows.find({}).toArray(),
-      txs.countDocuments({}),
-    ]);
-    const byLevel = Object.fromEntries(
-      ["Low", "Medium", "High", "Critical"].map((x) => [
-        x,
-        risk.filter((r) => r.riskLevel === x).length,
-      ]),
-    );
-    return {
-      totalAssessments: risk.length,
-      byRiskLevel: byLevel,
-      highAndCritical: byLevel.High + byLevel.Critical,
-      pendingApprovals: workflow.filter((w) =>
-        ["Pending", "InReview", "Escalated"].includes(w.status),
-      ).length,
-      rejectedWorkflows: workflow.filter((w) => w.status === "Rejected").length,
-      approvedWorkflows: workflow.filter((w) => w.status === "Approved").length,
-      totalTransactions: transactionCount,
-      recentAssessments: risk
-        .filter((a) => ["High", "Critical"].includes(a.riskLevel))
-        .sort((a, b) => b.assessedAt.localeCompare(a.assessedAt))
-        .slice(0, 8),
-    };
-  }
-  async function approvalDashboard() {
-    const rows = await workflows.find({}).toArray(),
-      history = await decisions
-        .find({})
-        .sort({ decidedAt: -1 })
-        .limit(10)
-        .toArray();
-    const counts = Object.fromEntries(
-      [
-        "Pending",
-        "InReview",
-        "Approved",
-        "Rejected",
-        "Escalated",
-        "Cancelled",
-      ].map((s) => [s, rows.filter((w) => w.status === s).length]),
-    );
-    const completed = rows
-      .filter((w) => w.status === "Approved" && w.updatedAt && w.createdAt)
-      .map((w) => Date.parse(w.updatedAt) - Date.parse(w.createdAt));
-    const pendingIds = rows
-      .filter((w) => ["Pending", "InReview", "Escalated"].includes(w.status))
-      .map((w) => w.transactionId);
-    const highRiskPending = await txs.countDocuments({
-      transactionId: { $in: pendingIds },
-      riskLevel: { $in: ["High", "Critical"] },
-    });
-    return {
-      ...counts,
-      totalWorkflows: rows.length,
-      highRiskPending,
-      averageCompletionMs: completed.length
-        ? Math.round(completed.reduce((a, b) => a + b, 0) / completed.length)
-        : 0,
-      recentDecisions: history,
-    };
-  }
-  async function listActors() {
-    return (
-      await actors.find({ active: true }).sort({ name: 1 }).toArray()
-    ).map(({ actorId, name, role }) => ({ actorId, name, role }));
-  }
-  async function decisionsFor(id) {
-    return decisions
-      .find({ $or: [{ workflowId: id }, { transactionId: id }] })
-      .sort({ decidedAt: 1 })
-      .toArray();
-  }
   return {
+    ...createRiskQueries(repositories),
     initializeIndexes,
     seedDefaults,
     listPolicies,
@@ -1485,14 +958,6 @@ export function createRiskApprovalService(database) {
     requireApproval,
     submitDecision,
     escalate,
-    getWorkflow,
-    listWorkflows,
-    listAssessments,
-    getAssessment,
-    dashboard,
-    approvalDashboard,
-    listActors,
-    decisionsFor,
     admin,
   };
 }

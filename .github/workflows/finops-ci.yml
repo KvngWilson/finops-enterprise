@@ -1,150 +1,110 @@
 name: FinOps Enterprise CI
-
 on:
   push:
   pull_request:
   workflow_dispatch:
-
+    inputs:
+      runner:
+        description: Runner for this verification run (self-hosted requires trusted main)
+        type: choice
+        options: [hosted, self-hosted]
+        default: hosted
+      capture_gallery:
+        description: Capture synthetic-data portfolio screenshots
+        type: boolean
+        default: false
 permissions:
   contents: read
-
 concurrency:
-  group: finops-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  NODE_VERSION: '22'
-  NEXT_TELEMETRY_DISABLED: '1'
-  CI: 'true'
-
+  group: finops-ci-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.runner == 'self-hosted' && 'dedicated-runner' || github.ref }}
+  cancel-in-progress: false
 jobs:
-  backend:
-    name: Backend unit tests and syntax
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
-      - name: Check JavaScript syntax
-        run: find src test -type f -name '*.js' -print0 | xargs -0 -r -n 1 node --check
-      - name: Run backend unit tests
-        run: npm test
-
-  frontend:
-    name: Frontend typecheck, tests and build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
-      - name: TypeScript checks
-        run: npm run typecheck
-      - name: Component tests
-        run: npm test
-      - name: Next.js production build
-        run: npm run build
-
-  compose:
-    name: Docker, MongoDB integration and browser E2E
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  verify:
+    # Never route PR or feature-branch jobs to a persistent runner.
+    runs-on: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.runner == 'self-hosted' && '["self-hosted","linux","finops-ci"]' || '["ubuntu-latest"]') }}
+    environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.runner == 'self-hosted' && 'self-hosted-ci' || 'ci' }}
+    timeout-minutes: 40
     env:
-      COMPOSE_PROJECT_NAME: finops-ci
-      PUBLIC_ORIGIN: http://localhost:3128
-      KEYCLOAK_PUBLIC_URL: http://localhost:8081
+      NEXT_TELEMETRY_DISABLED: '1'
+      CI: 'true'
+      COMPOSE_PROJECT_NAME: finops-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      FINOPS_HTTP_PORT: '3129'
+      KEYCLOAK_HTTP_PORT: '8082'
+      PUBLIC_ORIGIN: http://localhost:3129
+      E2E_BASE_URL: http://localhost:3129
+      KEYCLOAK_PUBLIC_URL: http://localhost:8082
       BOOTSTRAP_ADMIN_EMAIL: admin@finops.example
+      E2E_ADMIN_EMAIL: admin@finops.example
       KEYCLOAK_ADMIN: admin
       GOOGLE_CLIENT_ID: ''
       GOOGLE_CLIENT_SECRET: ''
       SMTP_URL: ''
       SMTP_FROM: ''
+      EXTERNAL_API_KEY: ''
+      EXTERNAL_SERVICE_ALLOWED_ORIGINS: http://external-service:4000
+      CAPTURE_SCREENSHOTS: ${{ inputs.capture_gallery && '1' || '0' }}
       PLAYWRIGHT_HTML_OPEN: never
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Generate ephemeral CI credentials
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Generate disposable credentials and validate configuration
         shell: bash
         run: |
-          for key in BOOTSTRAP_ADMIN_PASSWORD KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_CLIENT_SECRET; do
-            value="$(openssl rand -hex 32)Aa1!"
+          set -euo pipefail
+          for key in BOOTSTRAP_ADMIN_PASSWORD KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_CLIENT_SECRET MFA_ENCRYPTION_KEY; do
+            value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
             printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
+            export "$key=$value"
           done
-      - name: Validate Compose and JSON configuration
-        run: |
+          printf 'E2E_ADMIN_PASSWORD=%s\n' "$BOOTSTRAP_ADMIN_PASSWORD" >> "$GITHUB_ENV"
           docker compose version
           docker compose config --quiet
-          python3 -m json.tool keycloak/finops-enterprise-realm.json > /dev/null
-          python3 -m json.tool postman/FinOps-Assignment4.postman_collection.json > /dev/null
-      - name: Start full application stack
-        run: docker compose up --build -d
-      - name: Wait for application and Keycloak realm
+          node -e 'for(const f of process.argv.slice(1)) JSON.parse(require("node:fs").readFileSync(f,"utf8"))' keycloak/finops-enterprise-realm.json postman/FinOps-Enterprise.postman_collection.json
+      - name: Frontend static and component checks
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+      - name: Build and start the full stack
+        run: docker compose up --build -d --wait --wait-timeout 300
+      - name: Verify readiness and protected API
         shell: bash
         run: |
-          wait_http() {
-            local url="$1"
-            for attempt in $(seq 1 90); do
-              if curl --fail --silent --max-time 5 "$url" > /dev/null; then
-                return 0
-              fi
-              sleep 3
-            done
-            echo "Timed out waiting for $url" >&2
-            return 1
-          }
-          wait_http "$PUBLIC_ORIGIN/api/v1/health"
-          wait_http "$PUBLIC_ORIGIN/"
-          wait_http "$KEYCLOAK_PUBLIC_URL/realms/finops-enterprise/.well-known/openid-configuration"
-          docker compose ps -a
-      - name: Verify protected API and Keycloak issuer
-        run: |
-          code=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$PUBLIC_ORIGIN/api/users")
-          test "$code" = 401
-          curl --fail --silent --show-error "$KEYCLOAK_PUBLIC_URL/realms/finops-enterprise/.well-known/openid-configuration" | python3 -c 'import json, os, sys; d=json.load(sys.stdin); assert d["issuer"] == os.environ["KEYCLOAK_PUBLIC_URL"] + "/realms/finops-enterprise"; assert "S256" in d.get("code_challenge_methods_supported", [])'
-      - name: Run all backend tests with MongoDB integration enabled
+          set -euo pipefail
+          for url in "$PUBLIC_ORIGIN/api/v1/health" "$PUBLIC_ORIGIN/" "$KEYCLOAK_PUBLIC_URL/realms/finops-enterprise/.well-known/openid-configuration"; do
+            curl --fail --silent --show-error --retry 60 --retry-all-errors --retry-delay 3 --max-time 5 "$url" > /dev/null
+          done
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$PUBLIC_ORIGIN/api/users")" = 401
+          curl -fsS "$KEYCLOAK_PUBLIC_URL/realms/finops-enterprise/.well-known/openid-configuration" | node -e 'let s=""; process.stdin.on("data",c=>s+=c); process.stdin.on("end",()=>{ const d=JSON.parse(s); if(d.issuer!==process.env.KEYCLOAK_PUBLIC_URL+"/realms/finops-enterprise" || !d.code_challenge_methods_supported?.includes("S256")) process.exit(1); });'
+      - name: Backend syntax, all unit and database integration tests
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p ci-artifacts
-          docker compose exec -T -e RUN_INTEGRATION=1 -e NODE_DISABLE_COLORS=1 backend npm test | tee ci-artifacts/backend-integration.txt
-          grep -Eq '^# skipped 0[[:space:]]*$' ci-artifacts/backend-integration.txt || {
-            echo 'Integration test run reported skipped tests or no TAP summary.' >&2
-            exit 1
-          }
-      - name: Install frontend test dependencies
+          docker compose exec -T backend sh -c 'find src test -name "*.js" -type f -exec node --check {} \;'
+          docker compose exec -T -e RUN_INTEGRATION=1 -e NODE_DISABLE_COLORS=1 backend npm test | tee ci-artifacts/backend.txt
+          grep -Eq '^# skipped 0[[:space:]]*$' ci-artifacts/backend.txt
+          node --test external-service/server.test.js | tee ci-artifacts/simulator.txt
+      - name: Install Chromium and run browser regression
         working-directory: frontend
         run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
           npx playwright install --with-deps chromium
-      - name: Playwright authentication E2E and screenshots
-        working-directory: frontend
-        run: npm run test:e2e -- --workers=1 --reporter=list,html --trace=retain-on-failure
-      - name: Capture Compose diagnostics
-        if: ${{ always() }}
+          npm run test:e2e -- --reporter=list,html --trace=retain-on-failure
+      - name: Capture service status
+        if: always()
         run: |
           mkdir -p ci-artifacts
           docker compose ps -a > ci-artifacts/compose-status.txt 2>&1 || true
-          docker compose logs --no-color --tail=300 > ci-artifacts/compose-logs.txt 2>&1 || true
-      - name: Upload test reports and screenshots
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: finops-ci-results
           path: |
@@ -154,6 +114,12 @@ jobs:
             frontend/screenshots/
           if-no-files-found: warn
           retention-days: 7
-      - name: Stop and remove disposable CI containers and volumes
-        if: ${{ always() }}
-        run: docker compose down --volumes --remove-orphans
+      - name: Remove only this run's disposable stack
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Do not clean up if credential setup failed before the stack could start.
+          if [[ -n "${MFA_ENCRYPTION_KEY:-}" ]]; then
+            docker compose -p "$COMPOSE_PROJECT_NAME" down --volumes --remove-orphans
+          fi

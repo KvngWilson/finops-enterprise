@@ -1,0 +1,99 @@
+name: FinOps Enterprise CD
+on:
+  workflow_run:
+    workflows: [FinOps Enterprise CI]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: finops-production
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ${{ fromJSON(vars.FINOPS_PUBLISH_RUNNER == 'self-hosted' && '["self-hosted","linux","finops-ci"]' || '["ubuntu-latest"]') }}
+    environment: release
+    timeout-minutes: 30
+    outputs:
+      image_base: ${{ steps.meta.outputs.image_base }}
+      release: ${{ steps.meta.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - id: meta
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          echo "image_base=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "release=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish versioned application images
+        env:
+          IMAGE_BASE: ${{ steps.meta.outputs.image_base }}
+          RELEASE: ${{ steps.meta.outputs.release }}
+        run: |
+          set -euo pipefail
+          for component in backend frontend external-service; do
+            image="$IMAGE_BASE/$component:$RELEASE"
+            docker build -t "$image" "./$component"
+            docker push "$image"
+          done
+  deploy:
+    needs: publish
+    if: vars.ENABLE_FINOPS_DEPLOYMENT == 'true'
+    runs-on: [self-hosted, linux, finops-deploy]
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.publish.outputs.release }}
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Deploy release and verify startup
+        shell: bash
+        env:
+          IMAGE_BASE: ${{ needs.publish.outputs.image_base }}
+          RELEASE: ${{ needs.publish.outputs.release }}
+          BOOTSTRAP_ADMIN_EMAIL: ${{ vars.BOOTSTRAP_ADMIN_EMAIL || 'admin@finops.example' }}
+          BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD }}
+          KEYCLOAK_ADMIN_PASSWORD: ${{ secrets.KEYCLOAK_ADMIN_PASSWORD }}
+          KEYCLOAK_DB_PASSWORD: ${{ secrets.KEYCLOAK_DB_PASSWORD }}
+          KEYCLOAK_CLIENT_SECRET: ${{ secrets.KEYCLOAK_CLIENT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
+          EXTERNAL_API_KEY: ${{ secrets.EXTERNAL_API_KEY }}
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN || 'http://localhost:3128' }}
+          KEYCLOAK_PUBLIC_URL: ${{ vars.KEYCLOAK_PUBLIC_URL || 'http://localhost:8081' }}
+          COMPOSE_PROJECT_NAME: finops-enterprise
+          FINOPS_HTTP_PORT: "3128"
+          KEYCLOAK_HTTP_PORT: "8081"
+        run: |
+          set -euo pipefail
+          [[ "$MFA_ENCRYPTION_KEY" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "Configure the persistent MFA key" >&2; exit 1; }
+          docker compose -f compose.yaml -f compose.registry.yaml config --quiet
+          docker compose -f compose.yaml -f compose.registry.yaml pull
+          docker compose -f compose.yaml -f compose.registry.yaml up -d --no-build --remove-orphans
+          for i in $(seq 1 90); do
+            if curl -fsS --max-time 5 http://localhost:3128/api/v1/health >/dev/null && curl -fsS --max-time 5 http://localhost:3128/ >/dev/null && docker compose -f compose.yaml -f compose.registry.yaml exec -T external-service node -e "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
+              docker compose -f compose.yaml -f compose.registry.yaml ps
+              exit 0
+            fi
+            sleep 3
+          done
+          docker compose -f compose.yaml -f compose.registry.yaml ps -a
+          exit 1

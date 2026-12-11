@@ -135,3 +135,39 @@ Business detail responses generally wrap the result in `{ "data": ... }`; list r
 Typical error envelope: `{ "error": { "code": "VALIDATION", "message": "Invalid request" } }`.
 
 Use synthetic records and disposable credentials when exercising the API. Never commit a Postman environment containing passwords, cookies or bearer tokens.
+
+## Integration and reporting endpoints
+
+All routes below accept the existing session/CSRF or JWT mechanism. They also work under `/api/v1/` in addition to `/api/`. JSON endpoints return `{data: ...}`; history additionally returns `pagination`. Configuration update, connection test and verification require their corresponding permissions. Reports and exports enforce the exact report permission and customer ownership.
+
+| Method | Route | Description |
+|---|---|---|
+| GET | `/api/integrations/overview` | Availability (last check), statistics, recent activity |
+| GET | `/api/integrations/configuration` | Read nonsecret configuration |
+| PUT | `/api/integrations/configuration` | Update `serviceName, baseUrl, timeout, authenticationType, enabled`; audit |
+| POST | `/api/integrations/test` | Test saved settings (`{}`) or supplied unsaved configuration |
+| GET | `/api/integrations/history` | Filters `from,to,status,operation,search,page,pageSize` |
+| GET | `/api/integrations/history/:id` | Sanitized record details |
+| POST | `/api/integrations/verify-account/:id` | Verify simulated account UUID |
+| POST | `/api/integrations/verify-status/:id` | Verify transaction status by internal UUID |
+| GET | `/api/reports/overview` | Permitted report summaries |
+| GET | `/api/reports/financial` | Financial report |
+| GET | `/api/reports/transactions` | Transaction report |
+| GET | `/api/reports/clients` | Client report |
+| GET | `/api/reports/risk` | Risk report |
+| GET | `/api/reports/approvals` | Approval report |
+| GET | `/api/reports/integrations` | Integration report |
+| GET | `/api/reports/:type/export?format=csv` | CSV attachment with matching filters |
+| GET | `/api/reports/:type/export?format=pdf` | PDF attachment with matching filters |
+
+Report responses: `{ data: { type, summary, distribution, trend, rows } }`. Supported filters (all optional):
+
+- Financial and transactions: `from,to,currency,accountType,clientId,transactionType,status`.
+- Clients: `from,to,accountType,clientId,status`.
+- Risk and approvals: `from,to,riskLevel,clientId,currency,accountType,transactionType,status`. Approval status filters workflow status; risk status filters associated transaction status.
+- Integrations: `from,to,status,operation`.
+
+`from`/`to` are inclusive UTC calendar dates (`YYYY-MM-DD`). Unknown filters/invalid values: 400; missing authentication: 401; insufficient permission/customer scope: 403; missing record: 404. A provider failure is represented as a logged operation with `status: Failed` and sanitized `errorMessage`; HTTP 200 means the application accepted and recorded the test/verification operation, not that the provider succeeded. Transfer processing uses existing `POST /api/v1/transactions/:id/process`; a completed internal transfer with failed external state can be safely retried using that same endpoint. See [Integration and reporting guide](ASSIGNMENT5.md) for lifecycle and semantics.
+
+
+For application-level TOTP enrollment, challenges, recovery, deployment settings and test commands, see [Two-factor authentication](TWO_FACTOR_AUTH.md).

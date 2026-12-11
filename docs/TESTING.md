@@ -48,9 +48,9 @@ Use test credentials and do not print them in CI output. Screenshot capture writ
 
 ## Continuous integration
 
-A recommended GitHub Actions pipeline should run on push, pull request and manual dispatch. Keep jobs independent where practical: backend unit/syntax checks, frontend typecheck/tests/build, and a Docker-based integration/browser job. Generate disposable CI-only secrets, validate Compose before build, wait for service readiness, require integration tests not to be skipped, and collect sanitized diagnostics. Always tear down the CI-only stack and volumes after execution.
+The workflow `.github/workflows/finops-ci.yml` runs frontend validation, Docker build, backend integration and browser regression. It supports trusted manual self-hosted runs and optional screenshot capture. See [Deployment](DEPLOYMENT.md) for runner selection. No successful live provider or CI execution is implied by local tests.
 
-Use `.github/workflows/ci.yml` if the workflow has been installed. Do not add a passing status badge until a real run exists. Google consent and full interactive Keycloak login still need separate validation unless deliberately covered by a provider test suite.
+Authentication and JWT refresh use separate per-IP 15-request/60-second budgets. Login, MFA and credential recovery still share the credential budget. A fresh anonymous page can attempt token refresh while restoring authentication; those requests no longer consume the login allowance. The rate-limit regression test verifies that both budgets still reject excess requests. Run the complete browser suite against a disposable stack; do not disable throttling in CI or retry failed credential requests blindly. If a 429 persists, inspect its error code and Retry-After header.
 
 ## Portfolio evidence checklist
 

@@ -4,7 +4,11 @@ import { id, money, choice, metadata } from "./domain.js";
 await connect();
 try {
   const marker = db.collection("migrations");
-  if (await marker.findOne({ _id: "assignment-1" })) {
+  if (
+    await marker.findOne({
+      _id: { $in: ["initial-ledger-v1", "assignment-1"] },
+    })
+  ) {
     console.log("Already migrated");
   } else {
     const data = await Promise.all(
@@ -41,7 +45,13 @@ try {
     const session = client.startSession();
     try {
       await session.withTransaction(async () => {
-        if (await marker.findOne({ _id: "assignment-1" }, { session })) return;
+        if (
+          await marker.findOne(
+            { _id: { $in: ["initial-ledger-v1", "assignment-1"] } },
+            { session },
+          )
+        )
+          return;
         for (const [collection, rows, key] of [
           [clients, cs, "clientId"],
           [accounts, as, "accountId"],
@@ -59,7 +69,7 @@ try {
           );
         await marker.insertOne(
           {
-            _id: "assignment-1",
+            _id: "initial-ledger-v1",
             completedAt: new Date(),
             counts: data.map((a) => a.length),
           },

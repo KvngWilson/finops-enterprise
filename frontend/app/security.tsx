@@ -1,239 +1,7 @@
 "use client";
-import { useState, useEffect, type FormEvent, type ReactNode } from "react";
-export type Identity = {
-  id: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  roles: string[];
-  permissions: string[];
-  linkedProviders: string[];
-};
-let token = "",
-  csrf = "",
-  refreshing: Promise<boolean> | null = null;
-async function rotate() {
-  if (!refreshing)
-    refreshing = (async () => {
-      const r = await fetch("/api/auth/jwt/refresh", { method: "POST" });
-      if (!r.ok) {
-        token = "";
-        return false;
-      }
-      token = (await r.json()).accessToken;
-      return true;
-    })().finally(() => {
-      refreshing = null;
-    });
-  return refreshing;
-}
-export async function secureFetch(
-  path: string,
-  options: RequestInit = {},
-  retry = true,
-): Promise<Response> {
-  const headers = new Headers(options.headers);
-  headers.set("Content-Type", "application/json");
-  if (token) headers.set("Authorization", "Bearer " + token);
-  if (csrf) headers.set("X-CSRF-Token", csrf);
-  const r = await fetch(path, { ...options, headers, cache: "no-store" });
-  if (r.status === 401 && retry && token && (await rotate()))
-    return secureFetch(path, options, false);
-  if (r.status === 401 && retry && !path.includes("/login"))
-    window.dispatchEvent(new Event("finops-unauthenticated"));
-  return r;
-}
-export async function call(path: string, method = "GET", body?: unknown) {
-  const r = await secureFetch(path, {
-    method,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const j = r.status === 204 ? {} : await r.json();
-  if (!r.ok) throw Error(j.error?.message || "Request failed");
-  return j;
-}
-export function AuthGate({
-  children,
-}: {
-  children: (u: Identity, logout: () => Promise<void>) => ReactNode;
-}) {
-  const [user, setUser] = useState<Identity | null>(null),
-    [loading, setLoading] = useState(true),
-    [error, setError] = useState(""),
-    [mode, setMode] = useState("session"),
-    [screen, setScreen] = useState("login"),
-    [email, setEmail] = useState(""),
-    [password, setPassword] = useState(""),
-    [code, setCode] = useState("");
-  useEffect(() => {
-    const q = new URLSearchParams(location.search);
-    if (q.has("authError"))
-      setError("External authentication failed or identity is not linked.");
-    if (q.has("invite")) {
-      setScreen("invitation/accept");
-      setCode(q.get("invite") || "");
-    }
-    if (q.has("reset")) {
-      setScreen("password/reset");
-      setCode(q.get("reset") || "");
-    }
-    (async () => {
-      try {
-        let r = await secureFetch("/api/auth/me", {}, false);
-        if (!r.ok && (await rotate())) r = await secureFetch("/api/auth/me");
-        if (r.ok) {
-          const j = await r.json();
-          csrf = j.csrfToken || "";
-          setUser(j.user);
-        }
-      } finally {
-        setLoading(false);
-      }
-    })().catch(() => setLoading(false));
-  }, []);
-  useEffect(() => {
-    const clear = () => {
-      token = "";
-      csrf = "";
-      setUser(null);
-    };
-    window.addEventListener("finops-unauthenticated", clear);
-    return () => window.removeEventListener("finops-unauthenticated", clear);
-  }, []);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setError("");
-    try {
-      if (screen === "login") {
-        const j = await call("/api/auth/" + mode + "/login", "POST", {
-          email,
-          password,
-        });
-        token = j.accessToken || "";
-        csrf = j.csrfToken || "";
-        setUser(j.user);
-      } else {
-        await call(
-          "/api/auth/" + screen,
-          "POST",
-          screen === "password/forgot" ? { email } : { token: code, password },
-        );
-        setScreen("login");
-        setError(
-          "Request completed. Check your reset instructions or sign in.",
-        );
-      }
-      setPassword("");
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
-  async function logout() {
-    try {
-      await call(
-        "/api/auth/" + (token ? "jwt" : "session") + "/logout",
-        "POST",
-      );
-    } finally {
-      token = "";
-      csrf = "";
-      setUser(null);
-    }
-  }
-  if (loading) return <main>Loading secure session…</main>;
-  if (user) return <>{children(user, logout)}</>;
-  return (
-    <main className="auth-shell">
-      <section className="panel auth-panel">
-        <div className="brand">
-          FIN<span>OPS</span>
-          <small>ENTERPRISE</small>
-        </div>
-        <h1>
-          {screen === "login" ? "Sign in" : screen.replaceAll("/", " — ")}
-        </h1>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <form className="form" onSubmit={submit}>
-          {["login", "password/forgot"].includes(screen) ? (
-            <label>
-              Email
-              <input
-                required
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-          ) : (
-            <label>
-              Invitation / reset token
-              <input
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-              />
-            </label>
-          )}
-          {screen !== "password/forgot" && (
-            <label>
-              Password
-              <input
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </label>
-          )}
-          {screen === "login" && (
-            <label>
-              Authentication mode
-              <select value={mode} onChange={(e) => setMode(e.target.value)}>
-                <option value="session">Session / Cookie</option>
-                <option value="jwt">JWT</option>
-              </select>
-            </label>
-          )}
-          <button>{screen === "login" ? "Sign in" : "Submit"}</button>
-        </form>
-        {screen === "login" ? (
-          <>
-            <div className="actions">
-              <a href="/api/auth/keycloak">Continue with Keycloak</a>
-              <a href="/api/auth/google">Continue with Google</a>
-            </div>
-            <button
-              className="secondary"
-              onClick={() => setScreen("password/forgot")}
-            >
-              Forgot password
-            </button>{" "}
-            <button
-              className="secondary"
-              onClick={() => setScreen("invitation/accept")}
-            >
-              Accept invitation
-            </button>{" "}
-            <button
-              className="secondary"
-              onClick={() => setScreen("password/reset")}
-            >
-              Reset password
-            </button>
-          </>
-        ) : (
-          <button className="secondary" onClick={() => setScreen("login")}>
-            Back to sign in
-          </button>
-        )}
-      </section>
-    </main>
-  );
-}
+import { useState, useEffect } from "react";
+import { call, type Identity } from "./auth/client";
+import { TwoFactorSettings } from "./auth/TwoFactorSettings";
 const rootRoles = [
   "System Administrator",
   "Manager",
@@ -244,8 +12,14 @@ const rootRoles = [
   "Auditor",
   "Customer",
 ];
-export default function SecurityWorkspace({ user }: { user: Identity }) {
-  const [tab, setTab] = useState("profile"),
+export default function SecurityWorkspace({
+  user,
+  initialTab = "profile",
+}: {
+  user: Identity;
+  initialTab?: string;
+}) {
+  const [tab, setTab] = useState(initialTab),
     [rows, setRows] = useState<any[]>([]),
     [roles, setRoles] = useState<any[]>([]),
     [perms, setPerms] = useState<any[]>([]),
@@ -277,10 +51,19 @@ export default function SecurityWorkspace({ user }: { user: Identity }) {
       audit: "/api/security/audit",
       cases: "/api/risk-cases",
     };
-    if (path[tab]) setRows((await call(path[tab])).data);
-    if (admin) {
-      setRoles((await call("/api/roles")).data);
-      setPerms((await call("/api/permissions")).data);
+    const data = path[tab] ? (await call(path[tab])).data : [];
+    setRows(data);
+    if (tab === "users" || tab === "roles") {
+      const [roleData, permissionData] = await Promise.all([
+        tab === "roles"
+          ? Promise.resolve(data)
+          : call("/api/roles").then((r) => r.data),
+        tab === "roles"
+          ? call("/api/permissions").then((r) => r.data)
+          : Promise.resolve([]),
+      ]);
+      setRoles(roleData);
+      setPerms(permissionData);
     }
   }
   useEffect(() => {
@@ -335,18 +118,8 @@ export default function SecurityWorkspace({ user }: { user: Identity }) {
     </div>
   );
   async function link(p: string) {
-    const r = await secureFetch("/api/auth/" + p + "/link", {
-      method: "POST",
-      redirect: "manual",
-    });
-    if (r.type === "opaqueredirect") {
-      // navigation is initiated by a same-origin POST form instead (CSRF header cannot be set on form)
-      throw Error(
-        "Provider link redirect could not be read. Use the link-start API response.",
-      );
-    }
-    if (!r.ok) throw Error("Link failed");
-    location.href = (await r.json()).url;
+    const result = await call("/api/auth/" + p + "/link", "POST");
+    location.href = result.url;
   }
   return (
     <section className="panel">
@@ -355,6 +128,7 @@ export default function SecurityWorkspace({ user }: { user: Identity }) {
         {[
           "profile",
           "security",
+          "two-factor",
           "sessions",
           "history",
           ...(admin ? ["users", "roles"] : []),
@@ -399,6 +173,7 @@ export default function SecurityWorkspace({ user }: { user: Identity }) {
           <button>Save profile</button>
         </form>
       )}
+      {tab === "two-factor" && <TwoFactorSettings user={user} />}
       {tab === "security" && (
         <>
           <h3>Change password</h3>

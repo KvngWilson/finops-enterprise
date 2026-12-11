@@ -1,5 +1,11 @@
 node_modules/
 .next/
 .env
+.env.*
+!.env.example
+*.tsbuildinfo
 frontend/test-results/
 frontend/playwright-report/
+frontend/screenshots/
+ci-artifacts/
+*.log
