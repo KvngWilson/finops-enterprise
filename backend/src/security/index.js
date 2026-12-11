@@ -3,7 +3,7 @@ import express from "express";
 import session from "express-session";
 import MongoStore from "connect-mongo";
 import cookieParser from "cookie-parser";
-import rateLimit from "express-rate-limit";
+import { createAuthLimiters } from "./rate-limits.js";
 import {
   SignJWT,
   jwtVerify,
@@ -436,12 +436,7 @@ export function mountSecurity(app) {
   );
   const r = express.Router();
   app.use("/api/auth", r);
-  const limiter = rateLimit({
-    windowMs: 60000,
-    limit: 15,
-    standardHeaders: true,
-    legacyHeaders: false,
-  });
+  const { credential: limiter, refresh: refreshLimiter } = createAuthLimiters();
   r.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (
@@ -517,7 +512,7 @@ export function mountSecurity(app) {
       res.json(await loginSession(req, u, provider, res));
     });
   }
-  r.post("/jwt/refresh", limiter, async (req, res) => {
+  r.post("/jwt/refresh", refreshLimiter, async (req, res) => {
     const t = req.cookies["finops.refresh"];
     if (!t) fail(401, "INVALID_REFRESH", "Invalid refresh token");
     let output;

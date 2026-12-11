@@ -16,6 +16,10 @@ export async function login(page: Page, email = admin, password = adminPassword(
     page.getByRole("button", { name: "Sign in", exact: true }).click({ timeout: 15000 }),
   ]);
   if (response.status() === 202) throw Error("Use a disposable non-enrolled test administrator for these UI workflows; MFA has a separate integration suite.");
+  if (response.status() === 429) {
+    const body = await response.json().catch(() => ({}));
+    throw Error(`Browser authentication throttled: ${body.error?.code ?? "HTTP_429"}; retry-after=${response.headers()["retry-after"] ?? "unknown"}s; remaining=${response.headers()["ratelimit-remaining"] ?? "unknown"}`);
+  }
   expect(response.status(), "Browser authentication").toBe(200);
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
 }
