@@ -1,5 +1,7 @@
 import { fail } from "../domain/errors.js";
-import { page, dateFilter } from "./risk-query-utils.js";
+import { aggregatePage, dateFilter } from "./risk-query-utils.js";
+
+const escapeSearch = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function createRiskQueries({
   transactions: txs,
@@ -29,54 +31,6 @@ export function createRiskQueries({
     if (q.queue === "true")
       filter.status = q.status ?? { $in: ["Pending", "InReview", "Escalated"] };
     else if (q.status) filter.status = q.status;
-    if (q.riskLevel) {
-      const t = await txs
-        .find({ riskLevel: q.riskLevel })
-        .project({ transactionId: 1 })
-        .toArray();
-      filter.transactionId = { $in: t.map((x) => x.transactionId) };
-    }
-    let rows = await workflows.find(filter).sort({ updatedAt: -1 }).toArray();
-    const enriched = await Promise.all(
-      rows.map(async (w) => ({
-        ...w,
-        transaction: await txs.findOne(
-          { transactionId: w.transactionId },
-          {
-            projection: {
-              referenceNumber: 1,
-              amountMinor: 1,
-              currency: 1,
-              riskLevel: 1,
-              riskScore: 1,
-              status: 1,
-              approvalStatus: 1,
-            },
-          },
-        ),
-      })),
-    );
-    let filtered = enriched;
-    if (q.role)
-      filtered = filtered.filter(
-        (w) =>
-          w.requiredStages.find((s) => s.stageNumber === w.currentStage)
-            ?.requiredRole === q.role,
-      );
-    if (q.search)
-      filtered = filtered.filter((w) =>
-        (w.transaction?.referenceNumber ?? "")
-          .toLowerCase()
-          .includes(String(q.search).toLowerCase()),
-      );
-    if (q.minAmount !== undefined)
-      filtered = filtered.filter(
-        (w) => (w.transaction?.amountMinor ?? 0) >= Number(q.minAmount),
-      );
-    if (q.maxAmount !== undefined)
-      filtered = filtered.filter(
-        (w) => (w.transaction?.amountMinor ?? 0) <= Number(q.maxAmount),
-      );
     const from = dateFilter(q.from, "from"),
       to = dateFilter(q.to, "to", true);
     if (from && to && from > to)
@@ -97,20 +51,33 @@ export function createRiskQueries({
       Number(q.minAmount) > Number(q.maxAmount)
     )
       fail(400, "INVALID_AMOUNT_RANGE", "minAmount must not exceed maxAmount.");
-    if (from) filtered = filtered.filter((w) => w.createdAt >= from);
-    if (to) filtered = filtered.filter((w) => w.createdAt <= to);
+    if (from || to) filter.createdAt = { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) };
+    const pipeline = [{ $match: filter }, {
+      $lookup: {
+        from: txs.collectionName,
+        localField: "transactionId", foreignField: "transactionId",
+        pipeline: [{ $project: { referenceNumber: 1, amountMinor: 1, currency: 1, riskLevel: 1, riskScore: 1, status: 1, approvalStatus: 1 } }],
+        as: "transaction",
+      },
+    }, { $set: { transaction: { $ifNull: [{ $arrayElemAt: ["$transaction", 0] }, null] } } }];
+    if (q.riskLevel) pipeline.push({ $match: { "transaction.riskLevel": q.riskLevel } });
+    if (q.role) pipeline.push({ $match: { $expr: { $eq: [
+      { $let: { vars: { stage: { $arrayElemAt: [{ $filter: { input: "$requiredStages", as: "stage", cond: { $eq: ["$$stage.stageNumber", "$currentStage"] } } }, 0] } }, in: "$$stage.requiredRole" } },
+      { $literal: q.role },
+    ] } } });
+    if (q.search) pipeline.push({ $match: { "transaction.referenceNumber": { $regex: escapeSearch(q.search), $options: "i" } } });
+    for (const [key, op] of [["minAmount", "$gte"], ["maxAmount", "$lte"]]) {
+      if (q[key] !== undefined) pipeline.push({ $match: { $expr: { [op]: [{ $ifNull: ["$transaction.amountMinor", 0] }, Number(q[key])] } } });
+    }
     const direction = q.order === "asc" ? 1 : -1;
-    const sorters = {
-      createdAt: (a, b) => a.createdAt.localeCompare(b.createdAt),
-      updatedAt: (a, b) => a.updatedAt.localeCompare(b.updatedAt),
-      amount: (a, b) =>
-        (a.transaction?.amountMinor ?? 0) - (b.transaction?.amountMinor ?? 0),
-      riskScore: (a, b) =>
-        (a.transaction?.riskScore ?? 0) - (b.transaction?.riskScore ?? 0),
-    };
-    filtered.sort(sorters[q.sort] ?? sorters.updatedAt);
-    if (direction === -1) filtered.reverse();
-    return page(filtered, q);
+    const field = new Map([["createdAt", "createdAt"], ["updatedAt", "updatedAt"], ["amount", "transaction.amountMinor"], ["riskScore", "transaction.riskScore"]]).get(q.sort) ?? "updatedAt";
+    // Missing numeric transaction fields sort as zero, as in the previous read model.
+    if (["amount", "riskScore"].includes(q.sort)) {
+      pipeline.push({ $set: { __pageSort: { $ifNull: [`$${field}`, 0] } } });
+      const result = await aggregatePage(workflows, pipeline, { __pageSort: direction, _id: direction }, q);
+      return { ...result, data: result.data.map(({ __pageSort, ...row }) => row) };
+    }
+    return aggregatePage(workflows, pipeline, { [field]: direction, _id: direction }, q);
   }
   async function listAssessments(q = {}) {
     const filter = {};
@@ -148,21 +115,13 @@ export function createRiskQueries({
       q.sort === "riskScore"
         ? { riskScore: -1, assessedAt: -1 }
         : { assessedAt: -1 };
-    let rows = await assessments.find(filter).sort(sort).toArray();
-    if (q.search) {
-      const tx = await txs
-        .find({
-          referenceNumber: {
-            $regex: String(q.search).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-            $options: "i",
-          },
-        })
-        .project({ transactionId: 1 })
-        .toArray();
-      const ids = new Set(tx.map((x) => x.transactionId));
-      rows = rows.filter((x) => ids.has(x.transactionId));
-    }
-    return page(rows, q);
+    const pipeline = [{ $match: filter }];
+    if (q.search) pipeline.push({ $lookup: {
+      from: txs.collectionName, localField: "transactionId", foreignField: "transactionId",
+      pipeline: [{ $match: { referenceNumber: { $regex: escapeSearch(q.search), $options: "i" } } }, { $project: { _id: 1 } }],
+      as: "__matchingTransaction",
+    } }, { $match: { "__matchingTransaction.0": { $exists: true } } }, { $unset: "__matchingTransaction" });
+    return aggregatePage(assessments, pipeline, { ...sort, _id: -1 }, q);
   }
   async function getAssessment(id) {
     const a = await assessments.findOne({

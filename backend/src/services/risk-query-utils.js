@@ -1,5 +1,5 @@
 import { fail } from "../domain/errors.js";
-function safePage(q = {}) {
+export function safePage(q = {}) {
   const page = Math.max(1, Math.min(100000, Number.parseInt(q.page, 10) || 1));
   const pageSize = Math.max(
     1,
@@ -27,4 +27,18 @@ export function dateFilter(value, field, end = false) {
   if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0, 10) !== value)
     fail(400, "INVALID_DATE", `${field} must be a valid calendar date.`);
   return d.toISOString();
+}
+
+// Page and count in one database operation; only the requested records cross the wire.
+export async function aggregatePage(collection, pipeline, sort, q = {}) {
+  const { page, pageSize } = safePage(q);
+  const [result] = await collection.aggregate([
+    ...pipeline,
+    { $facet: {
+      data: [{ $sort: sort }, { $skip: (page - 1) * pageSize }, { $limit: pageSize }],
+      count: [{ $count: "total" }],
+    } },
+  ]).toArray();
+  const total = result?.count[0]?.total ?? 0;
+  return { data: result?.data ?? [], pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
 }
