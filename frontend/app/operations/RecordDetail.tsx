@@ -1,4 +1,6 @@
 "use client";
+import { MetricStrip } from "../workspace";
+import { cash } from "./model";
 import type { ReactNode } from "react";
 import { Fields, Tabs, Status } from "../ui";
 import type { RecordData, Entity, Section } from "./model";
@@ -54,6 +56,17 @@ export function RecordDetail({
           </>
         )}
       </div>
+      {entity === "clients" && <MetricStrip label="Client summary" items={[
+        {label:"Status",value:<Status value={detail.status}/>},
+        {label:"Industry",value:detail.industry},
+        {label:"Country",value:detail.country},
+        {label:"Associated accounts",value:Array.isArray(detail.accounts) ? detail.accounts.length : undefined},
+      ]}/>}
+      {entity === "accounts" && <MetricStrip label="Account summary" items={[
+        {label:"Current balance",value:cash(detail.balanceMinor,detail.currency)},
+        {label:"Currency",value:detail.currency}, {label:"Account type",value:detail.accountType},
+        {label:"Status",value:<Status value={detail.status}/>},
+      ]}/>}
       {entity === "clients" && (
         <Tabs
           items={[
@@ -202,6 +215,11 @@ export function RecordDetail({
           )}
         </div>
       )}
+      {entity === "transactions" && <MetricStrip label="Transaction summary" items={[
+        {label:"Amount",value:cash(detail.amountMinor,detail.currency)}, {label:"Financial status",value:<Status value={detail.status}/>},
+        ...(!own ? [{label:"Risk level",value:<Status value={detail.riskLevel}/>},{label:"Approval",value:<Status value={detail.approvalStatus}/>}]:[]),
+      ]}/>}
+      {entity === "transactions" && <section className="ux-summary"><h3>Recorded transaction milestones</h3><ol className="ux-timeline"><li><strong>Created</strong><span>{detail.createdAt || "Unavailable"}</span></li>{detail.processedAt && <li><strong>Processed</strong><span>{detail.processedAt}</span></li>}<li><strong>Current status</strong><Status value={detail.status}/></li></ol><small>Recorded timestamps only; not a complete audit trail.</small></section>}
       {entity === "transactions" && (
         <div className="ui-detail-grid">
           <section className="panel">

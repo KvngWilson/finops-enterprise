@@ -13,7 +13,7 @@ export function ReportChart({
       {Object.entries(values || {}).length === 0 ? (
         <p>No matching data.</p>
       ) : (
-        <div className="analytics-bars">
+        <div className="analytics-bars" aria-label={title}>
           {Object.entries(values).map(([key, n]) => (
             <div key={key} title={`${key}: ${n}`}>
               <span>{key}</span>

@@ -89,7 +89,7 @@ test('Integration and reporting workflow', async ({ page, request }) => {
     await screenshot('06-reporting-overview');
     for (const [name, n] of [['Financial Report', '07'], ['Transaction Report', '08'], ['Client Report', '09'], ['Risk Report', '10'], ['Approval Report', '11'], ['Integration Report', '12']]) {
         await page.getByRole('button', { name, exact: true }).click();
-        await expect(page.getByRole('heading', { name: 'Monthly activity' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: /^Monthly / })).toBeVisible();
         await screenshot(n + '-' + name.toLowerCase().replace(' ', '-'));
     }
     await page.getByRole('button', {
@@ -134,7 +134,7 @@ test('Integration and reporting workflow', async ({ page, request }) => {
 
     await expect(
         page.getByRole('heading', {
-            name: 'Monthly activity'
+            name: 'Monthly transaction volume (count)'
         })
     ).toBeVisible();
 

@@ -713,3 +713,90 @@ dialog.ui-dialog {
 .ui-table-footer .pagination {
   margin: 8px 0;
 }
+
+/* Enterprise workspace shell */
+.shell { grid-template-columns: 196px minmax(0,1fr); }
+.shell > aside { padding: 18px 10px; }
+.shell > aside > nav { gap: 3px; }
+.shell > aside > nav > button { padding: 10px 11px; font-size: 13px; }
+.nav-group-label { color: #b4c7d8; font-size: 10px; letter-spacing: .12em; padding: 10px 11px 5px; }
+.portal-topbar { background: var(--navy); color: #fff; min-height: 54px; }
+.portal-topbar small { color: #d9e7f2; }
+.ux-context { font-weight: 600; }
+.ux-context span { color: var(--gold); margin: 0 6px; }
+main > header, main > div > header { margin-bottom: 16px; }
+h1 { font-size: 24px; line-height: 1.25; margin-bottom: 12px; }
+h2 { font-size: 17px; line-height: 1.35; }
+@media (max-width:760px) { .shell { display:block; } .portal-topbar { flex-wrap: wrap; } }
+@media print { .shell { display:block; } }
+
+/* Shared mockup-aligned primitives */
+.ux-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin:0 0 16px; }
+.ux-metric { border:1px solid var(--border); border-left:4px solid var(--blue); background:white; border-radius:6px; padding:12px; min-width:0; }
+.ux-metric span { display:block; font-size:12px; color:var(--muted); margin-bottom:6px; }
+.ux-metric strong { display:block; font-size:20px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.ux-metric-green { border-left-color:#16805d; }.ux-metric-amber { border-left-color:#b7791f; }.ux-metric-red { border-left-color:#b42332; }
+.ux-steps { list-style:none; display:flex; flex-wrap:wrap; gap:8px; padding:0; margin:0 0 16px; grid-column:1/-1; }
+.ux-steps li { display:flex; align-items:center; gap:8px; flex:1 1 125px; color:var(--muted); border-bottom:2px solid var(--border); padding:8px 2px; font-size:12px; }
+.ux-steps li span { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:#e8eef4; color:var(--ink); flex-shrink:0; }
+.ux-steps .current { border-color:var(--blue); color:var(--blue); font-weight:700; }.ux-steps .current span { background:var(--blue); color:white; }.ux-steps .done { border-color:#16805d; }.ux-steps .done span { background:#16805d; color:white; }
+.ux-summary { background:#f3f6fa; border:1px solid var(--border); border-radius:6px; padding:14px; min-width:0; overflow-wrap:anywhere; }
+.ux-summary h3 { margin:0 0 12px; color:var(--navy); font-size:14px; }
+.tablewrap { padding:0; overflow-x:auto; }
+.tablewrap th { background:#edf3fb; color:var(--navy); text-align:left; }
+.tablewrap tbody tr:nth-child(even) { background:#f8fafc; }
+.tablewrap tbody tr:hover { background:#eef5fc; }
+
+.ux-lifecycle { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px; margin-bottom:10px; }
+.ux-lifecycle > div { background:white; border:1px solid var(--border); padding:10px; border-radius:5px; display:flex; flex-direction:column; align-items:flex-start; gap:7px; }
+.ux-lifecycle strong { font-size:18px; }
+
+.ux-directory { display:grid; grid-template-columns: minmax(155px,205px) minmax(0,1fr); gap:14px; align-items:start; }
+.ux-directory .ux-directory-filters { display:flex; flex-direction:column; align-items:stretch; padding:12px; background:white; border:1px solid var(--border); border-radius:6px; margin:0; gap:10px; }
+.ux-directory-filters h2 { margin:0; font-size:15px; }.ux-directory-filters input,.ux-directory-filters select { width:100%; min-width:0; }
+.ux-directory-content { min-width:0; }.ux-summary select { max-width:100%; display:block; margin-top:5px; }
+@media(max-width:950px){.ux-directory{grid-template-columns:1fr}.ux-directory .ux-directory-filters{flex-direction:row;flex-wrap:wrap}.ux-directory-filters input,.ux-directory-filters select{width:auto;max-width:100%}}
+
+.ux-form-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; grid-column:1/-1; }
+.ux-form-fields:empty { display:none; }.ux-form-summary { grid-column:1/-1; }
+.ux-form-summary dl { margin:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+@media(max-width:600px){.ux-form-fields{grid-template-columns:1fr}}
+
+.ux-timeline{list-style:none;margin:0 0 8px;padding:0 0 0 14px;border-left:2px solid var(--border)}.ux-timeline li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0}.ux-timeline li span{font-size:12px}
+
+.ux-selected-record{border-top:3px solid var(--blue);background:#fff;margin-top:16px;padding:16px;border-radius:6px;min-width:0}
+button[aria-current="true"]{outline:2px solid var(--blue);outline-offset:2px}
+
+.ux-approval-stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.ux-approval-stages p{margin:8px 0}
+
+.ux-policy-directory > .ui-detail-grid{margin-top:14px}.ux-policy-directory summary{cursor:pointer;font-weight:650;color:var(--navy)}
+
+.analytics-workspace .analytics-metrics{gap:10px;margin:12px 0}.analytics-workspace .analytics-metrics article{padding:12px;border-top:3px solid var(--blue)}.analytics-workspace .analytics-metrics dl{grid-template-columns:1fr;gap:6px}.analytics-workspace .analytics-charts{align-items:start}
+
+/* Responsive and accessible workspace refinements */
+.ux-summary dl { grid-template-columns: repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:10px; }
+.ux-summary table { white-space:normal; }
+.ux-summary td,.ux-summary th { overflow-wrap:anywhere; padding:8px; }
+.ux-metric strong .badge { white-space:normal; }
+.ux-directory-content .tablewrap { max-width:100%; }
+.ux-directory-filters label { min-width:0; }
+.ux-form-fields label { min-width:0; }
+.ux-form-summary .ux-summary dl { grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); }
+.ui-tabs button[aria-pressed="true"] { background:var(--blue); color:white; }
+@media (max-width:760px) {
+  .ux-directory .ux-directory-filters { flex-direction:column; align-items:stretch; }
+  .ux-directory-filters input,.ux-directory-filters select { width:100%; }
+  .shell > aside button,.ux-form-actions button,.ui-tabs button { min-height:44px; }
+  .ux-steps li { flex-basis:125px; }
+  .ui-table-footer .ui-pagination { flex-wrap:wrap; }
+  .panel,.ux-summary { min-width:0; }
+}
+
+@media (max-width: 480px) {
+  .ux-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .ux-metric strong { font-size:18px; }
+  .portal-topbar > div { text-align:left; }
+  .ux-summary .ui-fields { grid-template-columns:1fr; }
+  .ui-entity-form .ux-form-fields > label { overflow-wrap:anywhere; }
+  .ui-table-footer .ui-pagination { width:100%; }
+}

@@ -133,6 +133,7 @@ finops-enterprise/
 | [Testing and CI](docs/TESTING.md)          | Unit, integration, browser tests and verification status             |
 | [Product walkthrough](docs/WALKTHROUGH.md) | Reproducible workflows for a technical demonstration                 |
 | [Roadmap](docs/ROADMAP.md)                 | Prioritized reliability and production-hardening work                |
+| [UI workspaces](docs/UI_WORKSPACES.md)     | Workspace workflows, visual checks and remaining design gaps         |
 | [Contributing](CONTRIBUTING.md)            | Development and review conventions                                   |
 | [Security reporting](SECURITY.md)          | Responsible disclosure and safe handling of data                     |
 

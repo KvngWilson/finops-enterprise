@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "screenshots": "node scripts/screenshots.mjs"
+    "test:visual": "playwright test --config=playwright.visual.config.ts",
+    "screenshots": "node scripts/screenshots.mjs",
+    "gallery": "node scripts/gallery.mjs"
   },
   "dependencies": {
     "next": "^16.0.0",

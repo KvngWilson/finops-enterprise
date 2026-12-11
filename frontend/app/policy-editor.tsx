@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { Tabs, Status, Modal } from "./ui";
+import { Tabs, Status, Modal, Fields } from "./ui";
+import { WorkspaceSummary } from "./workspace";
 type Data = Record<string, any>;
 export default function PolicyEditor({
   policy,
@@ -48,6 +49,7 @@ export default function PolicyEditor({
           { id: "general", label: "General" },
           { id: "rules", label: "Rules" },
           { id: "thresholds", label: "Thresholds" },
+          ...(editable ? [{ id: "review", label: "Review draft" }] : []),
           { id: "history", label: "Version history" },
         ]}
         value={tab}
@@ -160,6 +162,11 @@ export default function PolicyEditor({
           </table>
         </>
       )}
+      {tab === "review" && editable && <WorkspaceSummary title="Review policy draft">
+        <Fields record={{name:draft.name, description:draft.description, currencies:draft.currencies.join(", "), configuredRules:draft.rules.length, riskBands:draft.thresholds.length}} keys={["name","description","currencies","configuredRules","riskBands"]}/>
+        <p>Save the draft before activation. Required rule types and score bands are validated on the server.</p>
+        <div className="tablewrap"><table><thead><tr><th>Rule</th><th>Description</th><th>Points</th></tr></thead><tbody>{draft.rules.map((r:Data)=><tr key={r.ruleId}><td>{r.ruleId}</td><td>{r.description}</td><td>{r.points}</td></tr>)}</tbody></table></div>
+      </WorkspaceSummary>}
       {tab === "history" && (
         <div className="tablewrap">
           <table>
@@ -186,6 +193,7 @@ export default function PolicyEditor({
       )}
       {editable && (
         <div className="actions">
+          {tab !== "review" && <button type="button" className="secondary" onClick={()=>setTab("review")}>Review changes</button>}
           <button
             disabled={busy || !draft.name?.trim() || !draft.currencies.length}
             onClick={() => onSave(draft)}

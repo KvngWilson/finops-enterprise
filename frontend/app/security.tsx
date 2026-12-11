@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { call, type Identity } from "./auth/client";
 import { TwoFactorSettings } from "./auth/TwoFactorSettings";
+import { MetricStrip, WorkspaceSummary, Steps } from "./workspace";
 const rootRoles = [
   "System Administrator",
   "Manager",
@@ -35,7 +36,9 @@ export default function SecurityWorkspace({
       firstName: user.firstName,
       lastName: user.lastName,
     }),
-    [selected, setSelected] = useState<string[]>([]);
+    [selected, setSelected] = useState<string[]>([]),
+    [userStep,setUserStep]=useState(0),
+    [permissionSearch,setPermissionSearch]=useState("");
   const admin = user.permissions.includes("users.read"),
     audit = user.permissions.includes("audit.read"),
     riskAccess = user.permissions.some((p) =>
@@ -76,6 +79,8 @@ export default function SecurityWorkspace({
         : {},
     );
     setSelected([]);
+    setUserStep(0);
+    setPermissionSearch("");
     load().catch((e) => setError(e.message));
   }, [tab]);
   async function run(fn: () => Promise<void>) {
@@ -92,6 +97,7 @@ export default function SecurityWorkspace({
       {label}
       <input
         type={type}
+        required={tab === "users" && !detail && ["firstName","lastName","email","customerId"].includes(k)}
         value={form[k] || ""}
         onChange={(e) => setForm({ ...form, [k]: e.target.value })}
       />
@@ -228,6 +234,7 @@ export default function SecurityWorkspace({
             )}
           </div>
           <h3>{detail ? "Edit user" : "Create / invite user"}</h3>
+          {!detail && <Steps labels={["User information","Roles & access","Authentication","Review & create"]} current={userStep}/>}
           {detail && (
             <dl>
               <div>
@@ -252,6 +259,11 @@ export default function SecurityWorkspace({
             className="form"
             onSubmit={(e) => {
               e.preventDefault();
+              if (!detail && userStep < 3) {
+                if (userStep === 1 && !selected.length) return;
+                setUserStep(s=>s+1);
+                return;
+              }
               run(async () => {
                 if (detail) {
                   await call("/api/users/" + detail.id, "PATCH", form);
@@ -260,7 +272,7 @@ export default function SecurityWorkspace({
                   });
                 } else {
                   const j = await call("/api/users", "POST", {
-                    ...form,
+                    ...Object.fromEntries(Object.entries(form).filter(([k]) => k !== "customerId" || selected.includes("Customer"))),
                     roles: selected,
                   });
                   setNotice(
@@ -275,25 +287,30 @@ export default function SecurityWorkspace({
                 setDetail(null);
                 setForm({});
                 setSelected([]);
+                setUserStep(0);
               });
             }}
           >
+            {(detail || userStep === 0) && <>
             {input("firstName", "First name")}
             {input("lastName", "Last name")}
-            {input("email", "Email", "email")}
-            {!detail && (
+            {input("email", "Email", "email")}</>}
+            {!detail && userStep === 2 && (
               <>
                 {input(
                   "password",
                   "Initial password (blank to invite)",
                   "password",
                 )}
-                {selected.includes("Customer") &&
-                  input("customerId", "Existing client ID")}
+                <p className="ui-muted">Leave the initial password blank to create an invitation. MFA enrollment is managed by the user after sign-in.</p>
               </>
             )}
-            {choices(roles.length ? roles.map((r) => r.name) : rootRoles)}
-            <button>{detail ? "Save user" : "Create user"}</button>
+            {(detail || userStep === 1) && <>
+              {choices(roles.length ? roles.map((r) => r.name) : rootRoles)}
+              {!detail && selected.includes("Customer") && input("customerId", "Existing client ID")}
+            </>}
+            {!detail && userStep === 3 && <WorkspaceSummary title="Review new user"><dl><div><dt>Name</dt><dd>{form.firstName} {form.lastName}</dd></div><div><dt>Email</dt><dd>{form.email}</dd></div><div><dt>Roles</dt><dd>{selected.join(", ")}</dd></div>{selected.includes("Customer") && <div><dt>Client ID</dt><dd>{form.customerId}</dd></div>}<div><dt>Authentication</dt><dd>{form.password ? "Initial password configured" : "Invitation"}</dd></div></dl></WorkspaceSummary>}
+            <div className="actions">{!detail && userStep>0 && <button type="button" className="secondary" onClick={()=>setUserStep(s=>s-1)}>Back</button>}<button disabled={!detail && userStep===1 && !selected.length}>{detail ? "Save user" : userStep===3 ? "Create user" : "Next"}</button></div>
           </form>
           <button
             className="secondary"
@@ -301,17 +318,19 @@ export default function SecurityWorkspace({
               setDetail(null);
               setForm({});
               setSelected([]);
+              setUserStep(0);
             }}
           >
             New user
           </button>
           <div className="filters">
             <input
+              aria-label="Search users"
               placeholder="Search users"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select aria-label="User status" value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">All statuses</option>
               {["Active", "Pending", "Suspended", "Disabled"].map((s) => (
                 <option key={s}>{s}</option>
@@ -337,7 +356,7 @@ export default function SecurityWorkspace({
                 <option key={p}>{p}</option>
               ))}
             </select>
-            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+            <select aria-label="Sort users" value={sort} onChange={(e) => setSort(e.target.value)}>
               {["email", "firstName", "status", "lastLoginAt"].map((s) => (
                 <option key={s}>{s}</option>
               ))}
@@ -396,6 +415,7 @@ export default function SecurityWorkspace({
                         <button
                           onClick={() => {
                             setDetail(r);
+                            setUserStep(0);
                             setForm({
                               firstName: r.firstName,
                               lastName: r.lastName,
@@ -435,6 +455,7 @@ export default function SecurityWorkspace({
       {tab === "roles" && (
         <>
           <h3>Role management and permission matrix</h3>
+          <MetricStrip label="Role directory summary" items={[{label:"Returned roles",value:roles.length},{label:"System roles",value:roles.filter(r=>r.system).length},{label:"Custom roles",value:roles.filter(r=>!r.system).length},{label:"Available permissions",value:perms.length}]}/>
           <form
             className="form"
             onSubmit={(e) => {
@@ -454,7 +475,9 @@ export default function SecurityWorkspace({
             }}
           >
             {input("name", "Custom role name")}
-            {choices(perms.map((p) => p.name))}
+            <label>Filter permissions<input value={permissionSearch} onChange={e=>setPermissionSearch(e.target.value)} placeholder="Search permission names"/></label>
+            <p>{selected.length} permissions selected. Filtering does not remove selections.</p>
+            {choices(perms.filter(p=>p.name.toLowerCase().includes(permissionSearch.toLowerCase())).map(p=>p.name))}
             <button>
               {detail ? "Save permissions" : "Create custom role"}
             </button>
@@ -470,7 +493,7 @@ export default function SecurityWorkspace({
                 </tr>
               </thead>
               <tbody>
-                {perms.map((p) => (
+                {perms.filter(p=>p.name.toLowerCase().includes(permissionSearch.toLowerCase())).map((p) => (
                   <tr key={p._id}>
                     <td>{p.name}</td>
                     {roles.map((r) => (
@@ -502,6 +525,7 @@ export default function SecurityWorkspace({
       {tab === "cases" && (
         <>
           <h3>Assigned risk cases</h3>
+          <MetricStrip label="Assigned cases overview" items={[{label:"Returned cases",value:rows.length},...(["Open","Investigating","Resolved"] as const).map(status=>({label:status,value:rows.filter(r=>r.status===status).length}))]}/>
           {user.permissions.includes("risk.cases.assign") && (
             <form
               className="form"
@@ -569,6 +593,7 @@ export default function SecurityWorkspace({
                 });
               }}
             >
+              <WorkspaceSummary title="Investigation context"><dl><div><dt>Case</dt><dd>{detail.title}</dd></div><div><dt>Assessment</dt><dd>{detail.assessmentId}</dd></div><div><dt>Assigned user</dt><dd>{detail.assignedUserId}</dd></div></dl></WorkspaceSummary>
               <label>
                 Status
                 <select
@@ -595,6 +620,7 @@ export default function SecurityWorkspace({
       {["sessions", "history", "audit"].includes(tab) && (
         <>
           <input
+            aria-label="Filter records"
             placeholder="Filter records"
             value={search}
             onChange={(e) => setSearch(e.target.value)}

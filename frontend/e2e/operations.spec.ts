@@ -11,6 +11,6 @@ test("Operations: core screens, navigation and responsive layout", async ({ page
     }
     await page.goto("/clients/new"); await expect(page.getByRole("heading", { name: "Register corporate client" })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole("button", { name: "Register client" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Next: Business details" })).toBeVisible();
     await capture(page, "operations-client-registration-mobile");
 });

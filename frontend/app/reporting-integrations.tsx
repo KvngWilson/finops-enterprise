@@ -140,7 +140,15 @@ function Metrics({ data }: { data: Data }) {
     </div>
   );
 }
-function Distribution({ values }: { values: Record<string, number> }) {
+export const reportChartLabels: Record<string,{trend:string;distribution:string}> = {
+  financial:{trend:"Monthly transaction volume (count)",distribution:"Transaction status"},
+  transactions:{trend:"Monthly transaction activity",distribution:"Transaction status"},
+  clients:{trend:"Monthly client registrations",distribution:"Account type distribution"},
+  risk:{trend:"Monthly risk assessments",distribution:"Risk level distribution"},
+  approvals:{trend:"Monthly approval workflows",distribution:"Workflow status"},
+  integrations:{trend:"Monthly integration requests",distribution:"Request outcomes"},
+};
+function Distribution({ values, title = "Distribution" }: { values: Record<string, number>;title?:string }) {
   const colors = [
     "#16805d",
     "#185fbe",
@@ -159,7 +167,7 @@ function Distribution({ values }: { values: Record<string, number> }) {
   });
   return (
     <section className="panel">
-      <h2>Distribution</h2>
+      <h2>{title}</h2>
       {total ? (
         <div className="analytics-pie-wrap">
           <div
@@ -530,8 +538,8 @@ export function ReportingIntegrationWorkspace({
         <>
           <Metrics data={data.summary} />
           <div className="analytics-charts">
-            <ReportChart title="Monthly activity" values={data.trend} />
-            <Distribution values={data.distribution} />
+            <ReportChart title={reportChartLabels[screen]?.trend || "Monthly activity"} values={data.trend} />
+            <Distribution title={reportChartLabels[screen]?.distribution} values={data.distribution} />
           </div>
           <Table rows={data.rows} />
         </>
