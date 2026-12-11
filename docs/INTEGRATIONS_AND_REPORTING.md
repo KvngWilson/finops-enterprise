@@ -1,4 +1,4 @@
-# Assignment 5 — integration and reporting
+# Integrations and reporting
 
 ## Architecture and data contract
 
@@ -71,27 +71,8 @@ CSV is quoted, protects spreadsheet formula-leading strings, and includes explic
 | Auditor              | All six (read only)                   | Read                          |
 | Customer             | Own financial/transactions only       | —                             |
 
-Customer scope is derived from the authenticated account owner; explicit mismatching client filters are denied. Counterparty account IDs are masked in report rows and exports. Existing authentication modes and CSRF protection are reused. Configuration credentials are never returned or logged. Assignment 5 report and write privileges are reserved system permissions.
+Customer scope is derived from the authenticated account owner; explicit mismatching client filters are denied. Counterparty account IDs are masked in report rows and exports. Existing authentication modes and CSRF protection are reused. Configuration credentials are never returned or logged. Integration and report and write privileges are reserved system permissions.
 
-## Testing, CI/CD and evidence
+## Verification and deployment
 
-```bash
-# dependency-free checks
-node --test backend/test/assignment5-unit.test.js external-service/server.test.js
-# complete regression + real database / simulator tests
-cp .env.example .env  # fill all required secrets first
-# do not overwrite an existing configured .env
-docker compose up --build -d
-docker compose exec -T -e RUN_INTEGRATION=1 backend npm test
-(cd frontend && npm ci && npm run typecheck && npm test && npm run build)
-# export configured bootstrap credentials into the shell before Playwright
-(cd frontend && npx playwright install chromium && npm run test:e2e -- --workers=1)
-```
-
-The Assignment 5 Playwright suite captures the enhanced dashboard and all 11 screens into `frontend/screenshots/a5-*.png`. Existing CI uploads screenshot/test artifacts and runs the simulator test, complete backend integration suite, frontend typecheck/tests/build and browser E2E. CI uses ephemeral credentials and volumes. No screenshot or successful CI run is claimed until the workflow executes.
-
-CD workflow publishes SHA-tagged application images to GHCR following successful main-branch CI; deployment is opt-in via repository variable `ENABLE_FINOPS_DEPLOYMENT=true` and a trusted Linux self-hosted runner with label `finops`. Configure the `production` GitHub environment and required secrets: `BOOTSTRAP_ADMIN_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_CLIENT_SECRET`, optional Google and external API credentials. Optionally set `PUBLIC_ORIGIN` and `KEYCLOAK_PUBLIC_URL` variables. The runner must have Docker Compose (supporting `!reset`), access to GHCR, available ports 3128/8081 and persistent Docker storage. Workflow pulls immutable SHA-tagged images and runs startup verification. Restrict runner access to trusted repository changes; review environment approvals. Use `compose.registry.yaml` only for registry deployment, not local builds.
-
-## Verification limitations
-
-The delivery environment lacked cached npm dependencies, Docker and MongoDB. Source syntax and dependency-free tests can run here; full database/API, frontend typecheck/build, E2E, real screenshots, identity-provider and deployment evidence require a configured stack and GitHub repository. The supplied assignment starts mid-section 4.2; earlier requirements were unavailable. Dashboard enhancements are based on visible reporting/integration deliverables and existing design. The mockup images are reference material, not captured implementation screenshots.
+See [Testing](TESTING.md) and [Deployment](DEPLOYMENT.md) for regression commands, runner configuration and operational requirements. The external service is a simulator, not a real settlement provider.

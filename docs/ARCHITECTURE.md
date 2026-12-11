@@ -83,6 +83,27 @@ Migration markers and legacy workflow actor records also exist. Runtime authoriz
 
 See [Security](SECURITY.md) and [Roadmap](ROADMAP.md) for the remaining trust and operational controls.
 
-## Assignment 5
+## Portal architecture
 
-See [Assignment 5 technical, integration, testing, deployment and user guide](ASSIGNMENT5.md) for the new financial service, reporting, exports, RBAC and verification instructions.
+## Features and routes
+
+The existing authenticated portal is reused through a Next.js catch-all route. Core list/create/detail/edit routes, risk and approval workspaces, user/RBAC entry points, and integration/report routes are addressable. Navigation is still implemented in the portal using state and browser history, rather than separate feature route modules. Server RBAC remains authoritative.
+
+- `/clients`, `/clients/new`, `/clients/:id`, `/clients/:id/edit`
+- `/accounts`, `/accounts/new`, `/accounts/:id`
+- `/transactions`, `/transactions/new`, `/transactions/:id`
+- `/risk/assessments`, `/risk/assessments/:id`, `/risk/policies`, `/risk/policies/:id`
+- `/approvals/queue`, `/approvals/queue/:id`, `/users`, `/rbac`, `/settings/security`
+- `/integrations/overview`, `/integrations/configuration`, `/integrations/history`, `/integrations/detail/:id`, `/reports/:type`
+
+## Intentional constraints and remaining work
+
+- Only customers have transfer creation permission in the baseline. Staff may review/process where granted; the portal does not grant new business permissions.
+- Customer accounts are scoped by server authorization. Destination account ID entry remains available for transfers to recipients outside the customer's visible list. Account/client suggestions show up to 100 authorized records; use the ID for others.
+- Risk bands and eight mandatory rule types cannot be added/deleted or changed to arbitrary types. Draft scoring/threshold parameters can be edited subject to existing server validation. Approval policy routing is read-only (the backend fixes mandatory stages and reviewer roles). No approval-policy write endpoint is introduced.
+- Risk and approval dashboards use real records; the risk trend is daily assessment count, and approval processing time uses existing approved-workflow metric. No SLA compliance figure is fabricated.
+- Core screens have a shared shell, structured details and responsive forms; they are not pixel-identical to the design references. Some features remain grouped in workspaces; dedicated routes for all tabs, a full policy wizard, arbitrary policy CRUD, exact mockup charts, per-field server error mapping and complete visual regression baselines remain future work.
+- Authentication, MFA, integration and reporting remain separate concerns. Visual and accessibility conformity require browser verification.
+
+
+Operational tables and field rendering live in `frontend/app/operations/RecordsTable.tsx`; money formatting and entity metadata live in `operations/model.ts`. `page.tsx` composes the authentication boundary and `Portal.tsx`. Security administration routes are isolated in `security/admin-routes.js`; risk and approval read queries are isolated in `services/risk-queries.js`. The transactional command service retains its transaction boundaries.

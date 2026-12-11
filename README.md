@@ -156,7 +156,7 @@ npm run test:e2e
 
 Browser tests require the running application and the bootstrap administrator credentials in the host test environment. The [testing guide](docs/TESTING.md) explains evidence collection and the difference between implemented functionality and verified behavior.
 
-The existing committed report records 18 passing backend tests and three skipped integration tests. A fresh full-stack run is still needed; no live provider-login or deployment success is claimed here.
+Local unit and component verification does not establish live provider-login or deployment success. Run the full verification suite against a disposable stack.
 
 ## Operational scope
 
@@ -168,12 +168,8 @@ This is a local-development reference implementation. It is not a regulated bank
 
 No software license has been declared in the reviewed repository. Do not assume that public availability grants redistribution rights.
 
-## Assignment 5 — Financial service integration and reporting
+## Integrations and reporting
 
-Release 5 extends the existing portal with a Dockerized simulated financial service, risk-gated idempotent dispatch, Integration Management, six permission-scoped MongoDB reports, CSV/PDF downloads, dashboard analytics and a GHCR/self-hosted deployment workflow. Read [Assignment 5 technical, integration, user and deployment guide](docs/ASSIGNMENT5.md) and [API reference](docs/API.md). Existing startup command and frontend port remain `docker compose up --build -d` and `http://localhost:3128`.
+The platform includes a simulated external financial service, risk-gated idempotent dispatch, six permission-scoped reports, CSV/PDF exports and dashboard analytics. See [Integrations and reporting](docs/INTEGRATIONS_AND_REPORTING.md), [Deployment](docs/DEPLOYMENT.md), and [Testing](docs/TESTING.md).
 
-Run portable Assignment 5 tests with `node --test backend/test/assignment5-unit.test.js external-service/server.test.js`. Full regression and screenshot instructions are in the guide; full-stack verification is pending a real deployment.
-
-### UI remediation
-
-See [UI remediation guide](docs/UI_REMEDIATION.md) for updated design, routes, constraints and verification.
+For authenticator enrollment and recovery, see [Two-factor authentication](docs/TWO_FACTOR_AUTH.md).
