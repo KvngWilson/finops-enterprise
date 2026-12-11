@@ -12,12 +12,8 @@
       "secret": "${KEYCLOAK_CLIENT_SECRET}",
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "redirectUris": [
-        "${PUBLIC_ORIGIN}/api/auth/keycloak/callback"
-      ],
-      "webOrigins": [
-        "${PUBLIC_ORIGIN}"
-      ],
+      "redirectUris": ["${PUBLIC_ORIGIN}/api/auth/keycloak/callback"],
+      "webOrigins": ["${PUBLIC_ORIGIN}"],
       "attributes": {
         "pkce.code.challenge.method": "S256"
       }

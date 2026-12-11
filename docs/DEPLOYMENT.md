@@ -6,18 +6,18 @@
 
 Use Docker with Compose v2 and sufficient resources to run MongoDB, PostgreSQL, Keycloak and the two Node.js services. Clone the repository, copy `.env.example` to `.env`, and fill in secrets before validation.
 
-| Variable | Default / purpose |
-| --- | --- |
-| `PUBLIC_ORIGIN` | `http://localhost:3128`; exact browser origin, no trailing slash |
-| `BOOTSTRAP_ADMIN_EMAIL` | `admin@finops.example` |
-| `BOOTSTRAP_ADMIN_PASSWORD` | Required initial application password |
-| `KEYCLOAK_ADMIN` | `admin`; separate provider administrator |
-| `KEYCLOAK_ADMIN_PASSWORD` | Required provider administrator password |
-| `KEYCLOAK_DB_PASSWORD` | Required provider database password |
-| `KEYCLOAK_CLIENT_SECRET` | Required confidential OIDC client secret |
-| `KEYCLOAK_PUBLIC_URL` | `http://localhost:8081` |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional external OIDC credentials |
-| `SMTP_URL`, `SMTP_FROM` | Optional mail transport and sender |
+| Variable                                   | Default / purpose                                                |
+| ------------------------------------------ | ---------------------------------------------------------------- |
+| `PUBLIC_ORIGIN`                            | `http://localhost:3128`; exact browser origin, no trailing slash |
+| `BOOTSTRAP_ADMIN_EMAIL`                    | `admin@finops.example`                                           |
+| `BOOTSTRAP_ADMIN_PASSWORD`                 | Required initial application password                            |
+| `KEYCLOAK_ADMIN`                           | `admin`; separate provider administrator                         |
+| `KEYCLOAK_ADMIN_PASSWORD`                  | Required provider administrator password                         |
+| `KEYCLOAK_DB_PASSWORD`                     | Required provider database password                              |
+| `KEYCLOAK_CLIENT_SECRET`                   | Required confidential OIDC client secret                         |
+| `KEYCLOAK_PUBLIC_URL`                      | `http://localhost:8081`                                          |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional external OIDC credentials                               |
+| `SMTP_URL`, `SMTP_FROM`                    | Optional mail transport and sender                               |
 
 The Compose file sets `MONGODB_URI`, `MONGODB_DATABASE`, `KEYCLOAK_INTERNAL_URL`, `FRONTEND_ORIGIN` and API port internally. Keep independent secret values in a local ignored file; do not print rendered Compose configuration or commit real credentials.
 
@@ -42,16 +42,16 @@ Before changing data schemas or authentication configuration, take tested backup
 
 ## Troubleshooting
 
-| Symptom | Diagnostic action |
-| --- | --- |
-| Invalid Compose configuration | Run `docker compose config --quiet`; inspect duplicate keys and required environment variables |
-| MongoDB not healthy | Review `docker compose logs mongo`; inspect `rs.status()` with `docker compose exec mongo mongosh` |
-| Migration exits nonzero | Inspect `docker compose logs migrate`; verify replica-set primary and fixture compatibility |
-| UI or API unavailable | Inspect frontend, backend and NGINX logs and health status; verify port 3128 is free |
-| Keycloak callback fails | Compare public issuer, client secret, redirect URI and internal discovery endpoints; see [Identity](IDENTITY.md) |
-| Existing realm ignores changes | Update the client in Keycloak administration; realm import may not overwrite persisted settings |
-| Cookie authentication fails | Confirm exact public origin and HTTPS/Secure-cookie alignment |
-| Email not received | Confirm SMTP configuration or enable the Mailpit profile |
+| Symptom                        | Diagnostic action                                                                                                |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Invalid Compose configuration  | Run `docker compose config --quiet`; inspect duplicate keys and required environment variables                   |
+| MongoDB not healthy            | Review `docker compose logs mongo`; inspect `rs.status()` with `docker compose exec mongo mongosh`               |
+| Migration exits nonzero        | Inspect `docker compose logs migrate`; verify replica-set primary and fixture compatibility                      |
+| UI or API unavailable          | Inspect frontend, backend and NGINX logs and health status; verify port 3128 is free                             |
+| Keycloak callback fails        | Compare public issuer, client secret, redirect URI and internal discovery endpoints; see [Identity](IDENTITY.md) |
+| Existing realm ignores changes | Update the client in Keycloak administration; realm import may not overwrite persisted settings                  |
+| Cookie authentication fails    | Confirm exact public origin and HTTPS/Secure-cookie alignment                                                    |
+| Email not received             | Confirm SMTP configuration or enable the Mailpit profile                                                         |
 
 ## Deployment boundary
 
@@ -60,3 +60,5 @@ This configuration is for local testing. Do not expose it to the internet or loa
 ## Assignment 5
 
 See [Assignment 5 technical, integration, testing, deployment and user guide](ASSIGNMENT5.md) for the new financial service, reporting, exports, RBAC and verification instructions.
+
+For application-level TOTP enrollment, challenges, recovery, deployment settings and test commands, see [Two-factor authentication](TWO_FACTOR_AUTH.md).

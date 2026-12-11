@@ -6,7 +6,9 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { AuthGate, TwoFactorSettings, type Identity } from "../app/security";
+import { AuthGate } from "../app/auth/AuthGate";
+import { TwoFactorSettings } from "../app/auth/TwoFactorSettings";
+import type { Identity } from "../app/auth/client";
 const user: Identity = {
   id: "u",
   email: "test@example.com",

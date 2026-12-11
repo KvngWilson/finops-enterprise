@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Pager, Status } from "./ui";
-import { secureFetch, type Identity } from "./security";
+import { Pager, Status, human as humanLabel } from "./ui";
+import { ReportChart } from "./charts";
+import { secureFetch, requestJson, type Identity } from "./auth/client";
 type Data = Record<string, any>;
 export const reports = [
   "financial",
@@ -88,31 +89,23 @@ const statuses: Record<string, string[]> = {
   integrations: ["Success", "Failed"],
   history: ["Success", "Failed"],
 };
-const human = (k: string) =>
-  k
-    .replace(/([A-Z])/g, " $1")
-    .replace(/^./, (s) => s.toUpperCase())
-    .replace(/Minor$/, " (minor units)");
+const human = (k: string) => humanLabel(k).replace(/ Minor$/, " (minor units)");
 const show = (v: any) =>
   v == null ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v);
-async function get(
+const get = (
   path: string,
   method = "GET",
   body?: unknown,
   signal?: AbortSignal,
-) {
-  const r = await secureFetch("/api/" + path, {
+) =>
+  requestJson("/api/" + path, {
     method,
     signal,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  const data = await r.json();
-  if (!r.ok) throw Error(data.error?.message || "Request failed");
-  return data;
-}
 function Metrics({ data }: { data: Data }) {
   return (
-    <div className="cards a5-metrics">
+    <div className="cards analytics-metrics">
       {Object.entries(data || {}).flatMap(([k, v]) =>
         v !== null && typeof v === "object"
           ? Object.entries(v).map(([key, val]) => (
@@ -147,35 +140,6 @@ function Metrics({ data }: { data: Data }) {
     </div>
   );
 }
-export function ReportChart({
-  title,
-  values,
-}: {
-  title: string;
-  values: Record<string, number>;
-}) {
-  const max = Math.max(1, ...Object.values(values || {}));
-  return (
-    <section className="panel a5-chart">
-      <h2>{title}</h2>
-      {Object.entries(values || {}).length === 0 ? (
-        <p>No matching data.</p>
-      ) : (
-        <div className="a5-bars">
-          {Object.entries(values).map(([key, n]) => (
-            <div key={key} title={`${key}: ${n}`}>
-              <span>{key}</span>
-              <div className="a5-track">
-                <div style={{ width: `${(100 * n) / max}%` }} />
-              </div>
-              <strong>{n}</strong>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
 function Distribution({ values }: { values: Record<string, number> }) {
   const colors = [
     "#16805d",
@@ -197,9 +161,9 @@ function Distribution({ values }: { values: Record<string, number> }) {
     <section className="panel">
       <h2>Distribution</h2>
       {total ? (
-        <div className="a5-pie-wrap">
+        <div className="analytics-pie-wrap">
           <div
-            className="a5-pie"
+            className="analytics-pie"
             role="img"
             aria-label={entries.map(([k, v]) => `${k}: ${v}`).join(", ")}
             style={{ background: `conic-gradient(${slices.join(",")})` }}
@@ -228,12 +192,12 @@ function Table({
 }) {
   const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
   return (
-    <section className="panel a5-table">
+    <section className="panel analytics-table">
       <h2>Records</h2>
       {!rows.length ? (
         <p>No matching records.</p>
       ) : (
-        <div className="a5-scroll">
+        <div className="analytics-scroll">
           <table>
             <thead>
               <tr>
@@ -305,7 +269,7 @@ export function Filters({
 }) {
   return (
     <form
-      className="panel filters a5-filters"
+      className="panel filters analytics-filters"
       aria-label="Report filters"
       data-testid="report-filters"
       onSubmit={(e) => {
@@ -367,7 +331,7 @@ export function Filters({
     </form>
   );
 }
-export function Assignment5Workspace({
+export function ReportingIntegrationWorkspace({
   user,
   section,
   screen,
@@ -483,7 +447,7 @@ export function Assignment5Workspace({
       ].map((k) => [k, config[k]]),
     );
   return (
-    <div className="a5-workspace">
+    <div className="analytics-workspace">
       <header>
         <div>
           <small>
@@ -563,7 +527,7 @@ export function Assignment5Workspace({
       {data && report && screen !== "overview" && (
         <>
           <Metrics data={data.summary} />
-          <div className="a5-charts">
+          <div className="analytics-charts">
             <ReportChart title="Monthly activity" values={data.trend} />
             <Distribution values={data.distribution} />
           </div>
@@ -579,7 +543,7 @@ export function Assignment5Workspace({
               ),
             )}
           />
-          <div className="a5-charts">
+          <div className="analytics-charts">
             <ReportChart title="Integration activity" values={data.trend} />
             <Distribution
               values={{ Success: data.successful, Failed: data.failed }}

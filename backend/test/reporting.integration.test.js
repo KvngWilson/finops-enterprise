@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import http from "node:http";
 test(
-  "Assignment 5 MongoDB, simulator, reports, RBAC, exports, audit, failure and timeout",
+  "Reporting and integration: MongoDB, simulator, reports, RBAC, exports, audit, failure and timeout",
   { skip: !process.env.RUN_INTEGRATION },
   async () => {
     process.env.MONGODB_DATABASE =
-      "finops_a5_" + randomUUID().replaceAll("-", "");
-    process.env.BOOTSTRAP_ADMIN_EMAIL = "admin@a5.example";
-    process.env.BOOTSTRAP_ADMIN_PASSWORD = "Assignment5-Test123!";
+      "finops_reporting_" + randomUUID().replaceAll("-", "");
+    process.env.BOOTSTRAP_ADMIN_EMAIL = "admin@analyticsSection.example";
+    process.env.BOOTSTRAP_ADMIN_PASSWORD = "ReportingTest123!";
     const { connect, client, db } = await import("../src/db.js");
     const { upgradeRisk } = await import("../src/risk.js");
     const { initializeSecurity } = await import("../src/security/index.js");
@@ -70,7 +70,7 @@ test(
       enabled: true,
     };
     try {
-      const admin = await login("admin@a5.example");
+      const admin = await login("admin@analyticsSection.example");
       assert.equal((await call("/reports/overview")).status, 401);
       assert.equal(
         (await call("/integrations/configuration", admin, "PUT", config))
@@ -121,14 +121,14 @@ test(
       await db.collection("clients").insertMany([
         {
           clientId: owner,
-          registrationNumber: "A5-A",
+          registrationNumber: "REPORT-A",
           companyName: "Owner",
           status: "Active",
           createdAt: stamp,
         },
         {
           clientId: other,
-          registrationNumber: "A5-B",
+          registrationNumber: "REPORT-B",
           companyName: "Other",
           status: "Active",
           createdAt: stamp,
@@ -137,7 +137,7 @@ test(
       await db.collection("accounts").insertMany([
         {
           accountId: a,
-          accountNumber: "A5-A",
+          accountNumber: "REPORT-A",
           clientId: owner,
           currency: "CAD",
           balanceMinor: 100000000,
@@ -147,7 +147,7 @@ test(
         },
         {
           accountId: b,
-          accountNumber: "A5-B",
+          accountNumber: "REPORT-B",
           clientId: other,
           currency: "CAD",
           balanceMinor: 100000000,
@@ -157,7 +157,7 @@ test(
         },
         {
           accountId: c,
-          accountNumber: "A5-C",
+          accountNumber: "REPORT-C",
           clientId: other,
           currency: "USD",
           balanceMinor: 100000,
@@ -167,7 +167,7 @@ test(
         },
         {
           accountId: d,
-          accountNumber: "A5-D",
+          accountNumber: "REPORT-D",
           clientId: other,
           currency: "USD",
           balanceMinor: 0,
@@ -177,9 +177,9 @@ test(
         },
       ]);
       for (const [email, roles, customerId] of [
-        ["manager@a5.example", ["Manager"]],
-        ["customer@a5.example", ["Customer"], owner],
-        ["auditor@a5.example", ["Auditor"]],
+        ["manager@analyticsSection.example", ["Manager"]],
+        ["customer@analyticsSection.example", ["Customer"], owner],
+        ["auditor@analyticsSection.example", ["Auditor"]],
       ])
         await db.collection("users").insertOne({
           _id: randomUUID(),
@@ -191,9 +191,9 @@ test(
             process.env.BOOTSTRAP_ADMIN_PASSWORD,
           ),
         });
-      const manager = await login("manager@a5.example"),
-        customer = await login("customer@a5.example"),
-        auditor = await login("auditor@a5.example");
+      const manager = await login("manager@analyticsSection.example"),
+        customer = await login("customer@analyticsSection.example"),
+        auditor = await login("auditor@analyticsSection.example");
       assert.equal(
         (await call("/integrations/configuration", auditor, "PUT", config))
           .status,
@@ -207,7 +207,7 @@ test(
           (x) => x.accountId === a && x.clientName === "Owner",
         ),
       );
-      const ownSearch = await call("/v1/accounts?search=A5-B", customer);
+      const ownSearch = await call("/v1/accounts?search=REPORT-B", customer);
       assert.equal(ownSearch.status, 200);
       assert.equal(ownSearch.data.data.length, 0);
       assert.equal(
@@ -230,7 +230,7 @@ test(
           currency: "CAD",
           description: "A5 simulation",
         },
-        "a5-low",
+        "analytics-low",
       );
       assert.equal(t.approvalStatus, "NotRequired");
       const completed = await processTransfer(t.transactionId);
@@ -266,7 +266,7 @@ test(
           currency: "CAD",
           description: "A5 approval gate",
         },
-        "a5-high",
+        "analytics-high",
       );
       await assert.rejects(processTransfer(high.transactionId), {
         code: "APPROVAL_REQUIRED",
@@ -285,7 +285,7 @@ test(
           currency: "USD",
           description: "Foreign owner",
         },
-        "a5-usd",
+        "analytics-usd",
       );
       await processTransfer(usd.transactionId);
       const fin = (

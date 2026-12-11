@@ -2,23 +2,15 @@
 import { useEffect, useState, useRef } from "react";
 import { Fields, Pager, Status, human, Modal } from "./ui";
 import PolicyEditor from "./policy-editor";
-import { ReportChart } from "./assignment5";
-import { secureFetch, type Identity } from "./security";
+import { ReportChart } from "./charts";
+import { requestJson, type Identity } from "./auth/client";
 type Data = Record<string, any>;
-async function api(path: string, method = "GET", body?: Data, key?: string) {
-  const r = await secureFetch("/api/v1" + path, {
+const api = (path: string, method = "GET", body?: Data, key?: string) =>
+  requestJson("/api/v1" + path, {
     method,
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      ...(key ? { "Idempotency-Key": key } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    ...(key ? { headers: { "Idempotency-Key": key } } : {}),
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  const j = await r.json();
-  if (!r.ok) throw Error(j.error?.message || "Request failed");
-  return j;
-}
 export default function RiskWorkspace({
   user,
   initialTab = "risk-assessments",

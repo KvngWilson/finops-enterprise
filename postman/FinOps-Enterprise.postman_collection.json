@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "FinOps Enterprise - Assignments 1–5",
+    "name": "FinOps Enterprise API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "description": "Use Postman cookie jar for session and refresh tokens. External identity flows require a browser and an already linked identity. Fill credentials in your local environment; do not export real secrets."
   },
@@ -71,6 +71,14 @@
     },
     {
       "key": "integrationId",
+      "value": ""
+    },
+    {
+      "key": "mfaCode",
+      "value": ""
+    },
+    {
+      "key": "mfaChallengeToken",
       "value": ""
     }
   ],
@@ -884,7 +892,7 @@
       }
     },
     {
-      "name": "Assignment 5 - Integration Management",
+      "name": "Integration Management",
       "item": [
         {
           "name": "Integration overview",
@@ -1041,7 +1049,7 @@
       ]
     },
     {
-      "name": "Assignment 5 - Reports",
+      "name": "Reports",
       "item": [
         {
           "name": "Reporting overview",
@@ -1364,6 +1372,259 @@
               }
             ],
             "url": "{{baseUrl}}/api/reports/integrations/export?format=pdf"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Two-factor authentication",
+      "item": [
+        {
+          "name": "2FA status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/status",
+            "description": "Use cookie jar and CSRF for session mode, or configure bearer accessToken for JWT mode. Never persist actual setup or recovery codes in shared collections."
+          }
+        },
+        {
+          "name": "Begin enrollment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/enroll",
+            "description": "Use cookie jar and CSRF for session mode, or configure bearer accessToken for JWT mode. Never persist actual setup or recovery codes in shared collections.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Confirm enrollment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/enable",
+            "description": "Use cookie jar and CSRF for session mode, or configure bearer accessToken for JWT mode. Never persist actual setup or recovery codes in shared collections.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{mfaCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Disable 2FA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/disable",
+            "description": "Use cookie jar and CSRF for session mode, or configure bearer accessToken for JWT mode. Never persist actual setup or recovery codes in shared collections.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{mfaCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Complete local/JWT 2FA challenge",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/login/verify",
+            "description": "Copy challengeToken from HTTP 202 response. Omit challengeToken for an OIDC browser flow; use its existing browser session cookie.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeToken\": \"{{mfaChallengeToken}}\",\n  \"code\": \"{{mfaCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "2FA status (JWT)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/status",
+            "description": "Use cookie jar and CSRF for session mode, or configure bearer accessToken for JWT mode. Never persist actual setup or recovery codes in shared collections.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Begin enrollment (JWT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/enroll",
+            "description": "Use cookie jar and CSRF for session mode, or configure bearer accessToken for JWT mode. Never persist actual setup or recovery codes in shared collections.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Confirm enrollment (JWT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/enable",
+            "description": "Use cookie jar and CSRF for session mode, or configure bearer accessToken for JWT mode. Never persist actual setup or recovery codes in shared collections.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{mfaCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Disable 2FA (JWT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mfa/disable",
+            "description": "Use cookie jar and CSRF for session mode, or configure bearer accessToken for JWT mode. Never persist actual setup or recovery codes in shared collections.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{mfaCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         }
       ]

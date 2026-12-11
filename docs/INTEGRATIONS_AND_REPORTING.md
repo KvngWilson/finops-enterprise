@@ -4,7 +4,7 @@
 
 The existing Next.js/React UI, Express API, Mongo replica set and identity providers remain in place. The new `external-service` container is a Node HTTP simulator, not a bank or real payment processor. No real financial credentials or customer records should be used. `backend/src/routes/{integrations,reports}.js` exposes HTTP handlers; `backend/src/services/` contains integration, reporting, export and exact monetary calculations. `db.js` initializes integration indexes. The existing `initializeSecurity` routine updates the eight mandatory roles on startup. No new npm runtime dependency is introduced.
 
-```
+```mermaid
 Browser -> Nginx :3128 -> Next.js :8080
                       -> Express :3000 -> MongoDB (replica set)
                                       -> external-service :4000 -> external_data volume

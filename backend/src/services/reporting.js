@@ -180,7 +180,6 @@ export function validateFilters(type, q) {
   }
   dateFilter(q);
 }
-export { financialSummary } from "./financial-summary.js";
 import { financialSummary } from "./financial-summary.js";
 export async function report(type, q, req) {
   validateFilters(type, q);

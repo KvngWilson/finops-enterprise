@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Pager, Tabs, Fields, Status } from "../app/ui";
 import PolicyEditor from "../app/policy-editor";
 afterEach(cleanup);
-describe("UI remediation primitives", () => {
+describe("Shared UI primitives", () => {
   it("paginates without exposing out-of-range page buttons", () => {
     const change = vi.fn();
     render(<Pager page={7} pages={8} onChange={change} />);

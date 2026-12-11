@@ -1,13 +1,5 @@
-export class AppError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
-export const fail = (status, code, message) => {
-  throw new AppError(status, code, message);
-};
+export { AppError, fail } from "./domain/errors.js";
+import { fail } from "./domain/errors.js";
 export const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const metadata = {

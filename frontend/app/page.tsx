@@ -3,31 +3,21 @@ import { useEffect, useRef, useState } from "react";
 import { Pager, Fields, Tabs, Status } from "./ui";
 import RiskWorkspace from "./risk";
 import {
-  Assignment5Workspace,
+  ReportingIntegrationWorkspace,
   DashboardAnalytics,
   reports,
   reportNames,
-} from "./assignment5";
-import SecurityWorkspace, {
-  AuthGate,
-  secureFetch,
-  type Identity,
-} from "./security";
+} from "./reporting-integrations";
+import SecurityWorkspace from "./security";
+import { AuthGate } from "./auth/AuthGate";
+import { requestJson, secureFetch, type Identity } from "./auth/client";
 import type { FormEvent } from "react";
 type RecordData = Record<string, any>;
 type Entity = "clients" | "accounts" | "transactions";
 type Section = Entity | "dashboard";
 const api = "/api/v1";
-async function request(path: string, options: RequestInit = {}) {
-  const r = await secureFetch(api + path, {
-    ...options,
-    headers: { "Content-Type": "application/json", ...options.headers },
-    cache: "no-store",
-  });
-  const j = await r.json();
-  if (!r.ok) throw Error(j.error?.message || "Request failed");
-  return j;
-}
+const request = (path: string, options: RequestInit = {}) =>
+  requestJson(api + path, options);
 function cents(s: string) {
   if (!/^\d+(\.\d{1,2})?$/.test(s))
     throw Error("Enter a nonnegative amount with at most two decimal places");
@@ -121,7 +111,7 @@ function Portal({
   function navigateSecurity(tab: string, update = true) {
     navigationVersion.current++;
     setBusy(false);
-    setA5(null);
+    setAnalytics(null);
     setRiskOpen(false);
     setSecurityTab(tab);
     setSecurityOpen(true);
@@ -134,9 +124,11 @@ function Portal({
             : "/settings/security",
       );
   }
-  const [a5, setA5] = useState<"integration" | "report" | null>(null);
-  const [a5Screen, setA5Screen] = useState("overview");
-  function navigateA5(
+  const [analyticsSection, setAnalytics] = useState<
+    "integration" | "report" | null
+  >(null);
+  const [analyticsScreen, setAnalyticsScreen] = useState("overview");
+  function navigateAnalytics(
     section: "integration" | "report",
     screen: string,
     update = true,
@@ -150,8 +142,8 @@ function Portal({
           "/" +
           screen,
       );
-    setA5(section);
-    setA5Screen(screen);
+    setAnalytics(section);
+    setAnalyticsScreen(screen);
     setSecurityOpen(false);
     setRiskOpen(false);
   }
@@ -164,7 +156,7 @@ function Portal({
     setRiskId(recordId);
     navigationVersion.current++;
     setBusy(false);
-    setA5(null);
+    setAnalytics(null);
     setSecurityOpen(false);
     setRiskTab(tab);
     setRiskOpen(true);
@@ -252,7 +244,7 @@ function Portal({
             action === "edit" && e === "clients" && can("clients.update"),
           );
       } else if (area === "integrations" && !own && can("integrations.read"))
-        navigateA5(
+        navigateAnalytics(
           "integration",
           part === "configuration" && can("integrations.configure")
             ? part
@@ -264,7 +256,7 @@ function Portal({
           false,
         );
       else if (area === "reports" && can("reports.overview"))
-        navigateA5(
+        navigateAnalytics(
           "report",
           part && can("reports." + part) ? part : "overview",
           false,
@@ -300,7 +292,7 @@ function Portal({
       .catch((e) => setError(e.message));
   }, []);
   useEffect(() => {
-    if (mode !== "list" || a5 || riskOpen || securityOpen) return;
+    if (mode !== "list" || analyticsSection || riskOpen || securityOpen) return;
     const controller = new AbortController();
     setLoading(true);
     setError("");
@@ -345,7 +337,7 @@ function Portal({
   }, [
     section,
     mode,
-    a5,
+    analyticsSection,
     riskOpen,
     securityOpen,
     search,
@@ -441,7 +433,7 @@ function Portal({
     navigationVersion.current++;
     setBusy(false);
     if (update) pathTo(s === "dashboard" ? "/" : "/" + s);
-    setA5(null);
+    setAnalytics(null);
     setSecurityOpen(false);
     setRiskOpen(false);
     setSection(s);
@@ -665,12 +657,18 @@ function Portal({
               <button
                 key={s}
                 className={
-                  !a5 && !securityOpen && !riskOpen && section === s
+                  !analyticsSection &&
+                  !securityOpen &&
+                  !riskOpen &&
+                  section === s
                     ? "active"
                     : ""
                 }
                 aria-current={
-                  !a5 && !securityOpen && !riskOpen && section === s
+                  !analyticsSection &&
+                  !securityOpen &&
+                  !riskOpen &&
+                  section === s
                     ? "page"
                     : undefined
                 }
@@ -750,24 +748,30 @@ function Portal({
           {can("integrations.read") && !own && (
             <>
               <button
-                className={a5 === "integration" ? "active" : ""}
-                onClick={() => navigateA5("integration", "overview")}
+                className={analyticsSection === "integration" ? "active" : ""}
+                onClick={() => navigateAnalytics("integration", "overview")}
               >
                 Integration Management
               </button>
-              {a5 === "integration" && (
-                <div className="a5-subnav">
-                  <button onClick={() => navigateA5("integration", "overview")}>
+              {analyticsSection === "integration" && (
+                <div className="analytics-subnav">
+                  <button
+                    onClick={() => navigateAnalytics("integration", "overview")}
+                  >
                     Overview
                   </button>
                   {can("integrations.configure") && (
                     <button
-                      onClick={() => navigateA5("integration", "configuration")}
+                      onClick={() =>
+                        navigateAnalytics("integration", "configuration")
+                      }
                     >
                       Service Configuration
                     </button>
                   )}
-                  <button onClick={() => navigateA5("integration", "history")}>
+                  <button
+                    onClick={() => navigateAnalytics("integration", "history")}
+                  >
                     Integration History
                   </button>
                 </div>
@@ -777,20 +781,25 @@ function Portal({
           {can("reports.overview") && (
             <>
               <button
-                className={a5 === "report" ? "active" : ""}
-                onClick={() => navigateA5("report", "overview")}
+                className={analyticsSection === "report" ? "active" : ""}
+                onClick={() => navigateAnalytics("report", "overview")}
               >
                 Reporting
               </button>
-              {a5 === "report" && (
-                <div className="a5-subnav">
-                  <button onClick={() => navigateA5("report", "overview")}>
+              {analyticsSection === "report" && (
+                <div className="analytics-subnav">
+                  <button
+                    onClick={() => navigateAnalytics("report", "overview")}
+                  >
                     Overview
                   </button>
                   {reports
                     .filter((t) => can("reports." + t))
                     .map((t) => (
-                      <button key={t} onClick={() => navigateA5("report", t)}>
+                      <button
+                        key={t}
+                        onClick={() => navigateAnalytics("report", t)}
+                      >
                         {reportNames[t]}
                       </button>
                     ))}
@@ -812,13 +821,13 @@ function Portal({
             <small>{user.roles.join(" · ")}</small>
           </div>
         </div>
-        {a5 ? (
-          <Assignment5Workspace
-            key={a5 + "/" + a5Screen}
+        {analyticsSection ? (
+          <ReportingIntegrationWorkspace
+            key={analyticsSection + "/" + analyticsScreen}
             user={user}
-            section={a5}
-            screen={a5Screen}
-            onNavigate={(screen) => navigateA5(a5, screen)}
+            section={analyticsSection}
+            screen={analyticsScreen}
+            onNavigate={(screen) => navigateAnalytics(analyticsSection, screen)}
           />
         ) : securityOpen ? (
           <SecurityWorkspace

@@ -6,8 +6,9 @@ import {
   cleanup,
   waitFor,
 } from "@testing-library/react";
-import { Filters, ReportChart, Assignment5Workspace } from "../app/assignment5";
-import type { Identity } from "../app/security";
+import { Filters, ReportingIntegrationWorkspace } from "../app/reporting-integrations";
+import { ReportChart } from "../app/charts";
+import type { Identity } from "../app/auth/client";
 const customer: Identity = {
   id: "customer",
   email: "test@example.com",
@@ -25,7 +26,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-describe("Assignment 5 frontend", () => {
+describe("Reporting and integration frontend", () => {
   it("limits visible filters by report and customer role", () => {
     const change = vi.fn(),
       apply = vi.fn();
@@ -64,7 +65,7 @@ describe("Assignment 5 frontend", () => {
     );
     vi.stubGlobal("fetch", fetchReport);
     render(
-      <Assignment5Workspace
+      <ReportingIntegrationWorkspace
         user={customer}
         section="report"
         screen="financial"
@@ -112,7 +113,7 @@ describe("Assignment 5 frontend", () => {
       ),
     );
     render(
-      <Assignment5Workspace
+      <ReportingIntegrationWorkspace
         user={customer}
         section="report"
         screen="overview"

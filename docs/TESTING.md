@@ -4,14 +4,14 @@
 
 ## Verification strategy
 
-| Layer | Tooling | Scope |
-| --- | --- | --- |
-| Backend unit | Node.js test runner | Financial validation, risk scoring, password helpers, role rules |
+| Layer               | Tooling                                   | Scope                                                                          |
+| ------------------- | ----------------------------------------- | ------------------------------------------------------------------------------ |
+| Backend unit        | Node.js test runner                       | Financial validation, risk scoring, password helpers, role rules               |
 | Backend integration | Node.js test runner + MongoDB replica set | HTTP authentication, ownership, revocation, approvals, transaction concurrency |
-| Frontend component | Vitest + React Testing Library | UI behavior and presentation |
-| Static/build | TypeScript + Next.js | Type safety and production compilation |
-| Browser | Playwright | Authenticated workflows and screenshot capture |
-| Provider acceptance | Live Keycloak and Google test accounts | Interactive OIDC callbacks and identity linking |
+| Frontend component  | Vitest + React Testing Library            | UI behavior and presentation                                                   |
+| Static/build        | TypeScript + Next.js                      | Type safety and production compilation                                         |
+| Browser             | Playwright                                | Authenticated workflows and screenshot capture                                 |
+| Provider acceptance | Live Keycloak and Google test accounts    | Interactive OIDC callbacks and identity linking                                |
 
 ## Backend
 
@@ -54,17 +54,19 @@ Use `.github/workflows/ci.yml` if the workflow has been installed. Do not add a 
 
 ## Portfolio evidence checklist
 
-| Evidence | Acceptance |
-| --- | --- |
-| CI run | Link to a successful actual workflow run |
-| Unit and integration report | All required scenarios executed; skips explained |
-| Browser report | Authenticated flows and backend denial checks pass |
-| Provider validation | Keycloak and Google link/sign-in tested with disposable users |
-| UI gallery | Real, sanitized screenshots captured from running application |
-| Restart smoke test | Existing transactions and identities retained |
+| Evidence                    | Acceptance                                                    |
+| --------------------------- | ------------------------------------------------------------- |
+| CI run                      | Link to a successful actual workflow run                      |
+| Unit and integration report | All required scenarios executed; skips explained              |
+| Browser report              | Authenticated flows and backend denial checks pass            |
+| Provider validation         | Keycloak and Google link/sign-in tested with disposable users |
+| UI gallery                  | Real, sanitized screenshots captured from running application |
+| Restart smoke test          | Existing transactions and identities retained                 |
 
 See [Walkthrough](WALKTHROUGH.md) for a reproducible manual verification sequence.
 
 ## Assignment 5
 
 See [Assignment 5 technical, integration, testing, deployment and user guide](ASSIGNMENT5.md) for the new financial service, reporting, exports, RBAC and verification instructions.
+
+For application-level TOTP enrollment, challenges, recovery, deployment settings and test commands, see [Two-factor authentication](TWO_FACTOR_AUTH.md).

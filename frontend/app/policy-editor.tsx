@@ -135,9 +135,7 @@ export default function PolicyEditor({
       )}
       {tab === "thresholds" && (
         <>
-          <p>
-            Assignment 4 requires fixed risk bands; these cannot be changed.
-          </p>
+          <p>The risk policy requires fixed score bands.</p>
           <table>
             <thead>
               <tr>

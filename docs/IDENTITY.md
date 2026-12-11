@@ -55,3 +55,5 @@ Inspect messages at `http://localhost:8025`. Treat invitation and reset links as
 - Invitations and resets cannot be replayed after successful redemption.
 
 See [Security](SECURITY.md) for credential lifetimes and [Testing](TESTING.md) for the verification plan.
+
+For application-level TOTP enrollment, challenges, recovery, deployment settings and test commands, see [Two-factor authentication](TWO_FACTOR_AUTH.md).

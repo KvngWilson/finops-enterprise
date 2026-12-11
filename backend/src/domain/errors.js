@@ -6,7 +6,6 @@ export class AppError extends Error {
     this.fields = fields;
   }
 }
-export const invalid = (field, message) =>
-  new AppError(400, "VALIDATION_ERROR", message, { [field]: message });
-export const notFound = (resource) =>
-  new AppError(404, "NOT_FOUND", `${resource} not found.`);
+export const fail = (status, code, message, fields) => {
+  throw new AppError(status, code, message, fields);
+};

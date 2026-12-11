@@ -8,7 +8,7 @@ import {
 } from "../src/security/crypto.js";
 import { rolePermissions, allowedStage } from "../src/security/policy.js";
 test("password hashes are salted and verified without plaintext", async () => {
-  const p = "Assignment4-test-password!",
+  const p = "SecurityTestPassword!",
     a = await hashPassword(p),
     b = await hashPassword(p);
   assert.notEqual(a, b);

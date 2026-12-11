@@ -15,6 +15,8 @@ import { randomUUID, generateKeyPairSync } from "node:crypto";
 import { db, client, accounts, transactions } from "../db.js";
 import { fail } from "../domain.js";
 import { secret, digest, hashPassword, verifyPassword } from "./crypto.js";
+import { encryptionKey, authVersion, validAuthVersion } from "./mfa.js";
+import { mountMfaRoutes } from "./mfa-routes.js";
 import {
   rolePermissions,
   allPermissions,
@@ -31,6 +33,9 @@ const users = db.collection("users"),
   families = db.collection("tokenFamilies"),
   audit = db.collection("securityAuditEvents"),
   resets = db.collection("passwordResetTokens");
+const mfaChallenges = db.collection("mfaChallenges"),
+  mfaEnrollments = db.collection("mfaEnrollments"),
+  mfaAttempts = db.collection("mfaAttempts");
 const origin = () => process.env.PUBLIC_ORIGIN || "http://localhost:3128";
 const secure = () => origin().startsWith("https:");
 const now = () => new Date();
@@ -63,9 +68,10 @@ const permissions = async (u) => [
   ),
 ];
 async function safeUser(u) {
-  const { passwordHash, ...rest } = u;
+  const { passwordHash, mfa, authVersion: _version, ...rest } = u;
   return {
     ...rest,
+    mfaEnabled: !!mfa,
     id: u._id,
     permissions: await permissions(u),
     linkedProviders: (
@@ -106,7 +112,7 @@ const need = (p) => async (req, res, next) => {
   return next();
 };
 const auth = async (req, res, next) => {
-  let userId;
+  let userId, registry;
   const bearer = req.get("authorization");
   if (bearer) {
     try {
@@ -124,7 +130,7 @@ const auth = async (req, res, next) => {
       if (typeof payload.sub !== "string" || typeof payload.sid !== "string")
         return deny(req, 401);
       if (
-        !(await families.findOne({
+        !(registry = await families.findOne({
           _id: payload.sid,
           userId: payload.sub,
           revoked: false,
@@ -151,6 +157,7 @@ const auth = async (req, res, next) => {
       lastActivity: { $gt: date(-1800000) },
     });
     if (!row) return deny(req, 401);
+    registry = row;
     userId = row.userId;
     req.authId = id;
     req.authMethod = row.provider;
@@ -160,7 +167,8 @@ const auth = async (req, res, next) => {
     );
   } else return deny(req, 401);
   req.user = await active(userId);
-  if (!req.user) return deny(req, 401);
+  if (!req.user || !validAuthVersion(req.user, registry)) return deny(req, 401);
+  req.authCreatedAt = registry.createdAt;
   req.permissions = await permissions(req.user);
   if (
     !bearer &&
@@ -191,7 +199,9 @@ async function revokeBrowserRefresh(req, res, clear = true) {
   if (clear && t)
     res.clearCookie("finops.refresh", { ...cookie(), maxAge: undefined });
 }
-async function loginSession(req, u, provider, res) {
+async function loginSession(req, u, provider, res, mfaVerified = false) {
+  if (u.mfa && !mfaVerified)
+    fail(401, "MFA_REQUIRED", "Two-factor authentication required");
   await revokeBrowserRefresh(req, res);
   if (req.session?.userId)
     await sessions.updateOne(
@@ -205,6 +215,8 @@ async function loginSession(req, u, provider, res) {
     _id: digest(req.sessionID),
     userId: u._id,
     provider,
+    authVersion: authVersion(u),
+    mfaVerified,
     createdAt: now(),
     lastActivity: now(),
     expiresAt: date(28800000),
@@ -265,20 +277,40 @@ async function issueRefresh(userId, family, expiresAt, opts = {}) {
   );
   return token;
 }
-async function revokeUser(id) {
+async function revokeUser(id, rotate = true) {
+  if (rotate)
+    await users.updateOne({ _id: id }, { $set: { authVersion: randomUUID() } });
   await Promise.all([
+    mfaChallenges.deleteMany({ userId: id }),
+    mfaEnrollments.deleteOne({ _id: id }),
     sessions.updateMany({ userId: id }, { $set: { revoked: true } }),
     families.updateMany({ userId: id }, { $set: { revoked: true } }),
   ]);
 }
 export async function initializeSecurity() {
+  if (
+    process.env.MFA_ENCRYPTION_KEY ||
+    (await users.findOne(
+      { mfa: { $exists: true } },
+      { projection: { _id: 1 } },
+    ))
+  )
+    encryptionKey();
   dummyPasswordHash = await hashPassword(secret());
   for (const [c, key] of [
     [users, { email: 1 }],
     [identities, { provider: 1, providerSubject: 1 }],
   ])
     await c.createIndex(key, { unique: true });
-  for (const c of [sessions, refresh, families, resets])
+  for (const c of [
+    sessions,
+    refresh,
+    families,
+    resets,
+    mfaChallenges,
+    mfaEnrollments,
+    mfaAttempts,
+  ])
     await c.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
   await audit.createIndex({ timestamp: -1 });
   await audit.createIndex({ actorUserId: 1, timestamp: -1 });
@@ -322,7 +354,7 @@ export async function initializeSecurity() {
   await db
     .collection("migrations")
     .updateOne(
-      { _id: "assignment-4-security" },
+      { _id: "identity-security-v1" },
       { $setOnInsert: { completedAt: now() } },
       { upsert: true },
     );
@@ -330,47 +362,27 @@ export async function initializeSecurity() {
     const e = email(
       process.env.BOOTSTRAP_ADMIN_EMAIL || "admin@finops.example",
     );
-    const existingAdmin = await users.findOne(
+    if (!(await users.findOne({ email: e }, { projection: { _id: 1 } }))) {
+      const passwordHash = await hashPassword(
+        process.env.BOOTSTRAP_ADMIN_PASSWORD,
+      );
+      await users.updateOne(
         { email: e },
-        { projection: { _id: 1 } }
-    );
-
-    if (!existingAdmin) {
-        const bootstrapPassword =
-            process.env.BOOTSTRAP_ADMIN_PASSWORD;
-
-        if (
-            typeof bootstrapPassword !== "string" ||
-            bootstrapPassword.length < 12 ||
-            bootstrapPassword.length > 128
-        ) {
-            throw new Error(
-                "BOOTSTRAP_ADMIN_PASSWORD must contain " +
-                "12–128 characters when creating an administrator."
-            );
-        }
-
-        const passwordHash = await hashPassword(
-            bootstrapPassword
-        );
-
-        await users.updateOne(
-            { email: e },
-            {
-                $setOnInsert: {
-                    _id: randomUUID(),
-                    email: e,
-                    firstName: "System",
-                    lastName: "Administrator",
-                    passwordHash,
-                    roles: ["System Administrator"],
-                    status: "Active",
-                    createdAt: now(),
-                    updatedAt: now()
-                }
-            },
-            { upsert: true }
-        );
+        {
+          $setOnInsert: {
+            _id: randomUUID(),
+            email: e,
+            firstName: "System",
+            lastName: "Administrator",
+            passwordHash,
+            roles: ["System Administrator"],
+            status: "Active",
+            createdAt: now(),
+            updatedAt: now(),
+          },
+        },
+        { upsert: true },
+      );
     }
   }
 }
@@ -440,14 +452,10 @@ export function mountSecurity(app) {
       return deny(req);
     next();
   });
-  r.post("/session/login", limiter, async (req, res) =>
-    res.json(
-      await loginSession(req, await credentials(req, "local"), "local", res),
-    ),
-  );
-  r.post("/jwt/login", limiter, async (req, res) => {
-    const u = await credentials(req, "jwt"),
-      sid = randomUUID(),
+  async function loginJwt(req, res, u, mfaVerified = false) {
+    if (u.mfa && !mfaVerified)
+      fail(401, "MFA_REQUIRED", "Two-factor authentication required");
+    const sid = randomUUID(),
       expiresAt = date(604800000);
     await revokeBrowserRefresh(req, res, false);
     if (req.session?.userId) {
@@ -461,6 +469,8 @@ export function mountSecurity(app) {
     await families.insertOne({
       _id: sid,
       userId: u._id,
+      authVersion: authVersion(u),
+      mfaVerified,
       expiresAt,
       revoked: false,
       createdAt: now(),
@@ -469,15 +479,44 @@ export function mountSecurity(app) {
     });
     const t = await issueRefresh(u._id, sid, expiresAt);
     await logged(req, u, "jwt");
-    res
-      .cookie("finops.refresh", t, cookie())
-      .json({
-        accessToken: await access(u, sid),
-        expiresIn: 900,
-        tokenType: "Bearer",
-        user: await safeUser(u),
-      });
+    res.cookie("finops.refresh", t, cookie()).json({
+      accessToken: await access(u, sid),
+      expiresIn: 900,
+      tokenType: "Bearer",
+      user: await safeUser(u),
+    });
+  }
+  const beginMfa = mountMfaRoutes(r, {
+    users,
+    sessions,
+    mfaChallenges,
+    mfaEnrollments,
+    mfaAttempts,
+    auth,
+    limiter,
+    active,
+    revokeBrowserRefresh,
+    regen,
+    save,
+    event,
+    loginJwt,
+    loginSession,
+    revokeUser,
+    now,
+    date,
   });
+  for (const [mode, provider] of [
+    ["session", "local"],
+    ["jwt", "jwt"],
+  ]) {
+    r.post(`/${mode}/login`, limiter, async (req, res) => {
+      const u = await credentials(req, provider);
+      if (u.mfa)
+        return res.status(202).json(await beginMfa(req, res, u, provider));
+      if (provider === "jwt") return loginJwt(req, res, u);
+      res.json(await loginSession(req, u, provider, res));
+    });
+  }
   r.post("/jwt/refresh", limiter, async (req, res) => {
     const t = req.cookies["finops.refresh"];
     if (!t) fail(401, "INVALID_REFRESH", "Invalid refresh token");
@@ -506,7 +545,7 @@ export function mountSecurity(app) {
           { _id: row.userId, status: "Active" },
           { session: s },
         );
-        if (!u) return;
+        if (!u || !validAuthVersion(u, family)) return;
         await refresh.updateOne(
           { _id: row._id, used: false },
           { $set: { used: true } },
@@ -529,13 +568,11 @@ export function mountSecurity(app) {
       });
       fail(401, "INVALID_REFRESH", "Invalid refresh token");
     }
-    res
-      .cookie("finops.refresh", output.token, cookie())
-      .json({
-        accessToken: await access(output.u, output.sid),
-        expiresIn: 900,
-        user: await safeUser(output.u),
-      });
+    res.cookie("finops.refresh", output.token, cookie()).json({
+      accessToken: await access(output.u, output.sid),
+      expiresIn: 900,
+      user: await safeUser(output.u),
+    });
   });
   r.post("/jwt/logout", async (req, res) => {
     const t = req.cookies["finops.refresh"];
@@ -639,11 +676,12 @@ export function mountSecurity(app) {
       {
         $set: {
           passwordHash: await hashPassword(req.body.password),
+          authVersion: randomUUID(),
           updatedAt: now(),
         },
       },
     );
-    await revokeUser(req.user._id);
+    await revokeUser(req.user._id, false);
     await event(req, "AUTH_PASSWORD_CHANGE");
     res.sendStatus(204);
   });
@@ -665,18 +703,16 @@ export function mountSecurity(app) {
       });
       if (process.env.SMTP_URL && process.env.SMTP_FROM) {
         try {
-          await nodemailer
-            .createTransport(process.env.SMTP_URL)
-            .sendMail({
-              from: process.env.SMTP_FROM,
-              to: u.email,
-              subject: "FinOps password reset",
-              text:
-                "Reset your password: " +
-                origin() +
-                "/?reset=" +
-                encodeURIComponent(token),
-            });
+          await nodemailer.createTransport(process.env.SMTP_URL).sendMail({
+            from: process.env.SMTP_FROM,
+            to: u.email,
+            subject: "FinOps password reset",
+            text:
+              "Reset your password: " +
+              origin() +
+              "/?reset=" +
+              encodeURIComponent(token),
+          });
         } catch {
           await event(req, "AUTH_RESET_DELIVERY_FAILURE", "Failure");
         }
@@ -701,7 +737,14 @@ export function mountSecurity(app) {
         if (!row) fail(400, "INVALID_TOKEN", "Invalid or expired token");
         const update = await users.updateOne(
           { _id: row.userId, status: kind === "invite" ? "Pending" : "Active" },
-          { $set: { passwordHash, status: "Active", updatedAt: now() } },
+          {
+            $set: {
+              passwordHash,
+              status: "Active",
+              authVersion: randomUUID(),
+              updatedAt: now(),
+            },
+          },
           { session: s },
         );
         if (!update.matchedCount)
@@ -712,7 +755,7 @@ export function mountSecurity(app) {
     } finally {
       await s.endSession();
     }
-    await revokeUser(uid);
+    await revokeUser(uid, false);
     req.user = await active(uid);
     await event(
       req,
@@ -829,7 +872,9 @@ export function mountSecurity(app) {
           if (
             !registry ||
             req.session.userId !== flow.linkUser ||
-            !(await active(flow.linkUser)) ||
+            !(await active(flow.linkUser).then(
+              (u) => u && validAuthVersion(u, registry),
+            )) ||
             (identity && identity.userId !== flow.linkUser)
           )
             throw Error("Link denied");
@@ -847,6 +892,10 @@ export function mountSecurity(app) {
         }
         const u = identity && (await active(identity.userId));
         if (!u) throw Error("Unknown or disabled identity");
+        if (u.mfa) {
+          await beginMfa(req, res, u, p, true);
+          return res.redirect("/?mfa=1");
+        }
         await loginSession(req, u, p, res);
         res.redirect("/");
       } catch {
@@ -959,18 +1008,16 @@ function mountAdmin(app) {
       });
       if (process.env.SMTP_URL && process.env.SMTP_FROM) {
         try {
-          await nodemailer
-            .createTransport(process.env.SMTP_URL)
-            .sendMail({
-              from: process.env.SMTP_FROM,
-              to: u.email,
-              subject: "FinOps account invitation",
-              text:
-                "Activate your account: " +
-                origin() +
-                "/?invite=" +
-                encodeURIComponent(invitationToken),
-            });
+          await nodemailer.createTransport(process.env.SMTP_URL).sendMail({
+            from: process.env.SMTP_FROM,
+            to: u.email,
+            subject: "FinOps account invitation",
+            text:
+              "Activate your account: " +
+              origin() +
+              "/?invite=" +
+              encodeURIComponent(invitationToken),
+          });
         } catch {
           await event(req, "AUTH_INVITATION_DELIVERY_FAILURE", "Failure", {
             userId: u._id,
@@ -1119,15 +1166,33 @@ export async function protectBusiness(req, res, next) {
     req.customerId = own ? req.user.customerId : null;
     if (own && !req.customerId) return deny(req);
     if (path === "/metadata" && read) return next();
-    if(path.startsWith('/reports/')) {
-      const m=path.match(/^\/reports\/(overview|financial|transactions|clients|risk|approvals|integrations)(?:\/export)?$/);
-      if(!read||!m||(own&&!['overview','financial','transactions'].includes(m[1]))||!has(req,'reports.'+m[1]))return deny(req);
+    if (path.startsWith("/reports/")) {
+      const m = path.match(
+        /^\/reports\/(overview|financial|transactions|clients|risk|approvals|integrations)(?:\/export)?$/,
+      );
+      if (
+        !read ||
+        !m ||
+        (own && !["overview", "financial", "transactions"].includes(m[1])) ||
+        !has(req, "reports." + m[1])
+      )
+        return deny(req);
       return next();
     }
-    if(path.startsWith('/integrations/')){
-      if(own)return deny(req);
-      const permission=path==='/integrations/configuration'?'integrations.configure':path==='/integrations/test'?'integrations.test':path.startsWith('/integrations/verify-')?'integrations.verify':read?'integrations.read':null;
-      if(!permission||!has(req,permission))return deny(req);return next();
+    if (path.startsWith("/integrations/")) {
+      if (own) return deny(req);
+      const permission =
+        path === "/integrations/configuration"
+          ? "integrations.configure"
+          : path === "/integrations/test"
+            ? "integrations.test"
+            : path.startsWith("/integrations/verify-")
+              ? "integrations.verify"
+              : read
+                ? "integrations.read"
+                : null;
+      if (!permission || !has(req, permission)) return deny(req);
+      return next();
     }
 
     if (
@@ -1212,13 +1277,11 @@ export async function protectBusiness(req, res, next) {
       const key = req.get("Idempotency-Key") ?? req.body?.idempotencyKey;
       const previous =
         typeof key === "string"
-          ? await db
-              .collection("approval_decisions")
-              .findOne({
-                workflowId: w.workflowId,
-                idempotencyKey: key,
-                actorId: req.user._id,
-              })
+          ? await db.collection("approval_decisions").findOne({
+              workflowId: w.workflowId,
+              idempotencyKey: key,
+              actorId: req.user._id,
+            })
           : null;
       const stageNo = previous?.stageNumber ?? w.currentStage;
       const stage = w.requiredStages.find((s) => s.stageNumber === stageNo);

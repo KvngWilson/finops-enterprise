@@ -283,98 +283,98 @@ dd {
 .security-choices input {
   width: auto;
 }
-/* Assignment 5 uses the existing shell and navy/gold reporting accents. */
-.a5-subnav {
+/* Reporting and integration workspace. */
+.analytics-subnav {
   display: grid;
   margin-left: 12px;
   border-left: 2px solid #d5a843;
   padding-left: 6px;
 }
-.a5-subnav button {
+.analytics-subnav button {
   font-size: 13px;
   padding: 8px;
 }
-.a5-workspace header small {
+.analytics-workspace header small {
   color: #556d86;
 }
-.a5-workspace .cards article {
+.analytics-workspace .cards article {
   border-top: 3px solid #d5a843;
   min-width: 0;
 }
-.a5-workspace .cards article button {
+.analytics-workspace .cards article button {
   display: block;
   margin-top: 12px;
 }
-.a5-metrics strong {
+.analytics-metrics strong {
   overflow-wrap: anywhere;
 }
-.a5-metrics dl {
+.analytics-metrics dl {
   font-size: 13px;
   display: block;
 }
-.a5-charts {
+.analytics-charts {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
   margin: 16px 0;
 }
-.a5-bars {
+.analytics-bars {
   display: grid;
   gap: 12px;
 }
-.a5-bars > div {
+.analytics-bars > div {
   display: grid;
   grid-template-columns: minmax(70px, 100px) 1fr auto;
   align-items: center;
   gap: 10px;
 }
-.a5-track {
+.analytics-track {
   background: #e7edf5;
   height: 18px;
   border-radius: 3px;
   overflow: hidden;
 }
-.a5-track > div {
+.analytics-track > div {
   height: 100%;
   background: #194b86;
 }
-.a5-pie-wrap {
+.analytics-pie-wrap {
   display: flex;
   gap: 20px;
   align-items: center;
   flex-wrap: wrap;
 }
-.a5-pie {
+.analytics-pie {
   height: 155px;
   width: 155px;
   border-radius: 50%;
 }
-.a5-scroll {
+.analytics-scroll {
   overflow-x: auto;
 }
-.a5-table td {
+.analytics-table td {
   max-width: 260px;
   overflow-wrap: anywhere;
 }
-.a5-filters {
+.analytics-filters {
   flex-wrap: wrap;
   align-items: end;
 }
-.a5-filters label {
+.analytics-filters label {
   display: grid;
   gap: 5px;
   font-size: 13px;
 }
-.a5-workspace .panel {
+.analytics-workspace .panel {
   margin-bottom: 16px;
 }
 @media (max-width: 850px) {
-  .a5-charts {
+  .analytics-charts {
     grid-template-columns: 1fr;
   }
 }
 
-/* UI-01: shared enterprise design tokens */
+/* Shared enterprise design tokens */
 :root {
   --navy: #102e4c;
   --blue: #185fbe;
@@ -615,27 +615,27 @@ textarea {
   background: #fbe0e3;
 }
 
-.a5-workspace .cards article {
+.analytics-workspace .cards article {
   border-top: 3px solid var(--gold);
 }
-.a5-workspace .a5-track > div {
+.analytics-workspace .analytics-track > div {
   background: var(--blue);
 }
-.a5-workspace .a5-pie {
+.analytics-workspace .analytics-pie {
   position: relative;
 }
-.a5-workspace .a5-pie::after {
+.analytics-workspace .analytics-pie::after {
   content: "";
   position: absolute;
   inset: 25%;
   border-radius: 50%;
   background: white;
 }
-.a5-workspace .a5-table td {
+.analytics-workspace .analytics-table td {
   white-space: normal;
   min-width: 100px;
 }
-.a5-workspace .ui-form-actions {
+.analytics-workspace .ui-form-actions {
   grid-column: 1/-1;
 }
 

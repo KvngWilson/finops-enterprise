@@ -6,7 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { AuthGate } from "../app/security";
+import { AuthGate } from "../app/auth/AuthGate";
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,

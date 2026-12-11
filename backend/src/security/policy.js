@@ -1,4 +1,4 @@
-// Reserved system roles correspond to the Assignment 4 authorization matrix.
+// Reserved system roles enforce the authorization matrix.
 const staffRead = [
   "clients.read",
   "accounts.read",
@@ -61,15 +61,47 @@ export const rolePermissions = {
     "transactions.own.create",
   ],
 };
-// Assignment 5 permissions are explicit and additive to the eight reserved roles.
-const reportGrants={
- "System Administrator":["integrations","transactions"], Manager:["financial","transactions","clients","risk","approvals","integrations"],
- "Operations Reviewer":["transactions","approvals","integrations"], "Senior Reviewer":["transactions","approvals","risk"],
- "Compliance Reviewer":["risk","approvals"], "Risk Analyst":["risk"], Auditor:["financial","transactions","clients","risk","approvals","integrations"], Customer:["financial","transactions"]
+// Reporting and integration permissions are explicit and additive to the eight reserved roles.
+const reportGrants = {
+  "System Administrator": ["integrations", "transactions"],
+  Manager: [
+    "financial",
+    "transactions",
+    "clients",
+    "risk",
+    "approvals",
+    "integrations",
+  ],
+  "Operations Reviewer": ["transactions", "approvals", "integrations"],
+  "Senior Reviewer": ["transactions", "approvals", "risk"],
+  "Compliance Reviewer": ["risk", "approvals"],
+  "Risk Analyst": ["risk"],
+  Auditor: [
+    "financial",
+    "transactions",
+    "clients",
+    "risk",
+    "approvals",
+    "integrations",
+  ],
+  Customer: ["financial", "transactions"],
 };
-for(const [role,types] of Object.entries(reportGrants)) rolePermissions[role].push("reports.overview",...types.map(t=>"reports."+t));
-for(const role of ["System Administrator","Manager","Operations Reviewer","Auditor"]) rolePermissions[role].push("integrations.read");
-rolePermissions["System Administrator"].push("integrations.configure","integrations.test");
+for (const [role, types] of Object.entries(reportGrants))
+  rolePermissions[role].push(
+    "reports.overview",
+    ...types.map((t) => "reports." + t),
+  );
+for (const role of [
+  "System Administrator",
+  "Manager",
+  "Operations Reviewer",
+  "Auditor",
+])
+  rolePermissions[role].push("integrations.read");
+rolePermissions["System Administrator"].push(
+  "integrations.configure",
+  "integrations.test",
+);
 rolePermissions.Manager.push("integrations.verify");
 rolePermissions["System Administrator"].push("integrations.verify");
 export const reviewerRoles = {
