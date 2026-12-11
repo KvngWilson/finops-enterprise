@@ -8,7 +8,7 @@ test(
   async () => {
     process.env.MONGODB_DATABASE =
       "finops_reporting_" + randomUUID().replaceAll("-", "");
-    process.env.BOOTSTRAP_ADMIN_EMAIL = "admin@analyticsSection.example";
+    process.env.BOOTSTRAP_ADMIN_EMAIL = "admin@analytics.example";
     process.env.BOOTSTRAP_ADMIN_PASSWORD = "ReportingTest123!";
     const { connect, client, db } = await import("../src/db.js");
     const { upgradeRisk } = await import("../src/risk.js");
@@ -43,8 +43,10 @@ test(
           password: process.env.BOOTSTRAP_ADMIN_PASSWORD,
         }),
       });
-      assert.equal(res.status, 200);
-      return (await res.json()).accessToken;
+      const body = await res.json();
+      assert.equal(res.status, 200, `JWT login for ${email}: ${body.error?.code ?? "unexpected response"}`);
+      assert.ok(body.accessToken, `Missing access token for ${email}`);
+      return body.accessToken;
     };
     const call = async (path, token, method = "GET", body) => {
       const res = await fetch(base + path, {
@@ -57,6 +59,7 @@ test(
       });
       return {
         status: res.status,
+        contentDisposition: res.headers.get("content-disposition"),
         data: res.headers.get("content-type")?.includes("json")
           ? await res.json()
           : Buffer.from(await res.arrayBuffer()),
@@ -70,7 +73,7 @@ test(
       enabled: true,
     };
     try {
-      const admin = await login("admin@analyticsSection.example");
+      const admin = await login("admin@analytics.example");
       assert.equal((await call("/reports/overview")).status, 401);
       assert.equal(
         (await call("/integrations/configuration", admin, "PUT", config))
@@ -177,13 +180,13 @@ test(
         },
       ]);
       for (const [email, roles, customerId] of [
-        ["manager@analyticsSection.example", ["Manager"]],
-        ["customer@analyticsSection.example", ["Customer"], owner],
-        ["auditor@analyticsSection.example", ["Auditor"]],
+        ["manager@analytics.example", ["Manager"]],
+        ["customer@analytics.example", ["Customer"], owner],
+        ["auditor@analytics.example", ["Auditor"]],
       ])
         await db.collection("users").insertOne({
           _id: randomUUID(),
-          email,
+          email: email.trim().toLowerCase(),
           roles,
           customerId,
           status: "Active",
@@ -191,9 +194,9 @@ test(
             process.env.BOOTSTRAP_ADMIN_PASSWORD,
           ),
         });
-      const manager = await login("manager@analyticsSection.example"),
-        customer = await login("customer@analyticsSection.example"),
-        auditor = await login("auditor@analyticsSection.example");
+      const manager = await login("manager@analytics.example"),
+        customer = await login("customer@analytics.example"),
+        auditor = await login("auditor@analytics.example");
       assert.equal(
         (await call("/integrations/configuration", auditor, "PUT", config))
           .status,
@@ -328,6 +331,7 @@ test(
         customer,
       );
       assert.equal(csv.status, 200);
+      assert.equal(csv.contentDisposition, 'attachment; filename="finops-enterprise-transactions-report.csv"');
       assert.ok(csv.data.toString().includes(t.transactionId));
       assert.ok(!csv.data.toString().includes(usd.transactionId));
       assert.ok(!csv.data.toString().includes(b));
@@ -336,6 +340,8 @@ test(
         manager,
       );
       assert.equal(pdf.status, 200);
+      assert.equal(pdf.contentDisposition, 'attachment; filename="finops-enterprise-financial-report.pdf"');
+      assert.ok(pdf.data.toString().includes("/Author (FinOps Enterprise)"));
       assert.ok(pdf.data.toString().startsWith("%PDF-1.4"));
       const history = await call(
         "/integrations/history?status=Success&page=1&pageSize=2",

@@ -429,7 +429,9 @@ export function ReportingIntegrationWorkspace({
       const url = URL.createObjectURL(await r.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${screen}-report.${format}`;
+      const filename = r.headers.get("Content-Disposition")
+        ?.match(/filename="([a-z0-9.-]+)"/i)?.[1];
+      a.download = filename || `finops-enterprise-${screen}-report.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {

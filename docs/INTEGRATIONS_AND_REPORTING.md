@@ -56,7 +56,7 @@ All six reports query MongoDB with filtered aggregation pipelines and allowliste
 - Approvals: workflow dates/statuses, pending/approved/rejected, mean terminal processing time, workload by current stage; transaction filters join via transaction IDs.
 - Integrations: request counts, success/failure, success percentage and average latency, with integration-log date filtering.
 
-CSV is quoted, protects spreadsheet formula-leading strings, and includes explicit column headers even for empty reports. PDF includes reporting period, filters, summary, paginated records and minor-unit labels. Both endpoints use the same authorization and report filter implementation. PDF is a compact text-based report; it does not reproduce the UI charts, and its built-in font substitutes unsupported non-ASCII characters.
+Both formats download as `finops-enterprise-<type>-report.<format>`. CSV is quoted, protects spreadsheet formula-leading strings, and retains the original machine-readable column names and minor-unit amounts even for empty reports. CSV has no native visual styling; branding is provided by the filename, not metadata rows that would break the tabular schema. PDF uses the portal palette and a vector brand mark, repeated headers, page numbers, reporting scope, readable summary metrics and paginated record grids. Monetary amounts are converted exactly from minor units for display and kept separate by currency. The PDF is a document report, not a reproduction of UI charts. Standard Helvetica supports WinAnsi; unsupported characters are represented as explicit Unicode code-point escapes. Both endpoints use the same authorization and report filter implementation.
 
 ### User permissions
 

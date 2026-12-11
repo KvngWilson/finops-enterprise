@@ -1,5 +1,5 @@
 import { report, reportTypes } from "../services/reporting.js";
-import { csv, pdf } from "../services/report-export.js";
+import { csv, pdf, reportFilename } from "../services/report-export.js";
 import { fail } from "../domain.js";
 export function mountReports(r) {
   r.get("/reports/overview", async (req, res) => {
@@ -21,7 +21,7 @@ export function mountReports(r) {
     const data = await report(req.params.type, filters, req);
     res.set(
       "Content-Disposition",
-      `attachment; filename="${data.type}-report.${format}"`,
+      `attachment; filename="${reportFilename(data.type, format)}"`,
     );
     res
       .type(format === "csv" ? "text/csv" : "application/pdf")

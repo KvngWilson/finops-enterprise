@@ -139,7 +139,7 @@ test('Integration and reporting workflow', async ({ page, request }) => {
     ).toBeVisible();
 
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV', exact: true }).click()]);
-    expect(download.suggestedFilename()).toBe('financial-report.csv');
+    expect(download.suggestedFilename()).toBe('finops-enterprise-financial-report.csv');
     const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export PDF', exact: true }).click()]);
-    expect(pdf.suggestedFilename()).toBe('financial-report.pdf');
+    expect(pdf.suggestedFilename()).toBe('finops-enterprise-financial-report.pdf');
 });
