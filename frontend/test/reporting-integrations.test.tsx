@@ -72,7 +72,7 @@ describe("Reporting and integration frontend", () => {
         onNavigate={vi.fn()}
       />,
     );
-    await screen.findByRole("heading", { name: "Monthly activity" });
+    await screen.findByRole("heading", { name: "Monthly transaction volume (count)" });
     const dropdown = screen.getByRole("combobox", { name: /^Currency$/ });
     fireEvent.change(dropdown, { target: { value: "CAD" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));

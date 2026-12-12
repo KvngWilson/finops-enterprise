@@ -40,6 +40,7 @@ export function createSessionLifecycle({
       res.clearCookie("finops.refresh", { ...cookie(), maxAge: undefined });
   }
   async function loginSession(req, u, provider, res, mfaVerified = false) {
+    if (u.mfaRequired && !u.mfa) fail(403,"MFA_ENROLLMENT_REQUIRED","Contact your administrator to recover required MFA enrollment");
     if (u.mfa && !mfaVerified)
       fail(401, "MFA_REQUIRED", "Two-factor authentication required");
     await revokeBrowserRefresh(req, res);
@@ -106,6 +107,7 @@ export function createSessionLifecycle({
     ]);
   }
   async function loginJwt(req, res, u, mfaVerified = false) {
+    if (u.mfaRequired && !u.mfa) fail(403,"MFA_ENROLLMENT_REQUIRED","Contact your administrator to recover required MFA enrollment");
     if (u.mfa && !mfaVerified)
       fail(401, "MFA_REQUIRED", "Two-factor authentication required");
     const sid = randomUUID(),

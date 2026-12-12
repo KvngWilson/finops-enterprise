@@ -2,7 +2,7 @@
 import { Status } from "../ui";
 import {
   cash,
-  columns,
+  visibleColumns,
   keys,
   labels,
   type Entity,
@@ -31,17 +31,7 @@ export function RecordsTable({
   busy: boolean;
   onOpen: (entity: Entity, id: string) => void;
 }) {
-  const visible = columns[e].filter(
-    (k) =>
-      !(
-        own &&
-        [
-          "clientName",
-          "sourceAccountNumber",
-          "destinationAccountNumber",
-        ].includes(k)
-      ),
-  );
+  const visible = visibleColumns(e, own);
   return (
     <div className="tablewrap">
       <table>

@@ -22,6 +22,10 @@ export const labels: Record<string, string> = {
   country: "Country",
   contactEmail: "Email",
   contactPhone: "Phone",
+  legalAddress: "Legal address",
+  website: "Website",
+  contactName: "Contact name",
+  nickname: "Account nickname",
   accountType: "Account type",
   clientId: "Client ID",
   currency: "Currency",
@@ -75,3 +79,11 @@ export const keys: Record<Entity, string> = {
   accounts: "accountId",
   transactions: "transactionId",
 };
+
+/** Shared display projection for list rows and previews; the server still
+ * enforces resource ownership and response visibility. */
+export function visibleColumns(entity: Entity, own: boolean): string[] {
+  return columns[entity].filter(key => !own || ![
+    "clientName", "sourceAccountNumber", "destinationAccountNumber",
+  ].includes(key));
+}

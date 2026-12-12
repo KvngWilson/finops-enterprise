@@ -23,6 +23,7 @@ export async function connect() {
   );
   await transactions.createIndex({ createdAt: -1, transactionId: -1 });
   await accounts.createIndex({ clientId: 1 });
+  await db.collection("transaction_documents").createIndex({transactionId:1,slot:1},{unique:true});
   await db.collection("integrationLogs").createIndex({integrationId:1},{unique:true});
   await db.collection("integrationLogs").createIndex({createdAt:-1});
 }

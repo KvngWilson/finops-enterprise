@@ -180,6 +180,7 @@ export function validateFilters(type, q) {
   }
   dateFilter(q);
 }
+import { cashFlowSeries } from "./cash-flow-series.js";
 import { financialSummary } from "./financial-summary.js";
 export async function report(type, q, req) {
   validateFilters(type, q);
@@ -265,6 +266,7 @@ export async function report(type, q, req) {
       },
       distribution: group(tx, "status"),
       trend: trend(tx),
+      ...(type === "financial" ? { cashFlow: cashFlowSeries(tx, scoped ? ids : null) } : {}),
       rows,
     };
   }

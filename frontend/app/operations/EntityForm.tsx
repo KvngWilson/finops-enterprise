@@ -1,6 +1,7 @@
 "use client";
 import type { RecordData, Entity, Section } from "./model";
-import type { FormEvent } from "react";
+import { useState, useRef, type FormEvent } from "react";
+import { Steps, WorkspaceSummary } from "../workspace";
 import { labels, cash } from "./model";
 export function EntityForm({
   submit,
@@ -35,8 +36,34 @@ export function EntityForm({
   section: Section;
   busy: boolean;
 }) {
+  const [step,setStep] = useState(0);
+  const fields = useRef<HTMLDivElement>(null);
+  const guided = mode === "create";
+  const groups = entity === "clients" ? [
+    {label:"Basic information",keys:["companyName","registrationNumber"]},
+    {label:"Business details",keys:["industry","country","legalAddress","website"] .filter(k=>formKeys.includes(k))},
+    {label:"Contacts",keys:["contactEmail","contactPhone","contactName"].filter(k=>formKeys.includes(k))},
+    {label:"Review & create",keys:[]},
+  ] : entity === "accounts" ? [
+    {label:"Client & account setup",keys:["clientId","accountType"]},
+    {label:"Account details",keys:["currency","balanceMinor"]},
+    {label:"Review & create",keys:[]},
+  ] : [
+    {label:"Transaction details",keys:formKeys},
+    {label:"Risk & approval",keys:[]},
+    {label:"Review & submit",keys:[]},
+  ];
+  const current = guided ? Math.min(step,groups.length-1) : 0;
+  const review = guided && current === groups.length-1;
+  const visibleKeys = guided ? groups[current].keys : formKeys;
+  function next() {
+    const controls = fields.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input,select,textarea");
+    for (const control of Array.from(controls || [])) if (!control.reportValidity()) return;
+    if (entity === "transactions" && Object.keys(transferErrors).length) return;
+    setStep(s => Math.min(s+1,groups.length-1));
+  }
   return (
-    <form className="panel form ui-entity-form" onSubmit={submit}>
+    <form className="panel form ui-entity-form" onSubmit={e=>{e.preventDefault(); if(guided && !review) next(); else submit(e);}}>
       <h2>
         {mode === "edit" ? "Edit" : "Register"}{" "}
         {entity === "clients"
@@ -45,15 +72,21 @@ export function EntityForm({
             ? "financial account"
             : "financial transfer"}
       </h2>
-      {formKeys.map((k) => (
+      {guided && <Steps labels={groups.map(g=>g.label)} current={current}/>}
+      {guided && <h3>{groups[current].label}</h3>}
+      {entity === "transactions" && guided && current === 1 && <div className="ux-form-summary"><WorkspaceSummary title="Assessment and approval"><p>The server calculates risk from current account and policy data at submission. Any required approval stages are assigned by the server.</p><p>No risk score or processing eligibility is available before submission. Authorized staff can attach plain-text supporting evidence after transaction creation.</p></WorkspaceSummary></div>}
+      <div ref={fields} className="ux-form-fields">
+      {visibleKeys.map((k) => (
         <label key={k}>
           {labels[k] || k}
           {entity === "transactions" &&
           ["sourceAccountId", "destinationAccountId"].includes(k) ? (
             <>
               <input
+                aria-label={labels[k] || k}
                 required
                 aria-invalid={!!transferErrors[k]}
+                aria-describedby={`field-help-${k}${transferErrors[k] ? ` field-error-${k}` : ""}`}
                 list="transfer-accounts"
                 value={form[k] ?? ""}
                 onChange={(e) => {
@@ -69,7 +102,7 @@ export function EntityForm({
                   });
                 }}
               />
-              <small>
+              <small id={`field-help-${k}`}>
                 {(k === "sourceAccountId" ? source : destination)
                   ? "Balance: " +
                     cash(
@@ -86,19 +119,22 @@ export function EntityForm({
           ) : k === "description" ? (
             <>
               <textarea
+                aria-label={labels[k] || k}
                 required
                 maxLength={250}
+                aria-describedby={`field-help-${k}`}
                 rows={3}
                 value={form[k] ?? ""}
                 onChange={(e) =>
                   setForm({ ...form, [k]: e.target.value })
                 }
               />
-              <small>{String(form[k] ?? "").length}/250</small>
+              <small id={`field-help-${k}`}>{String(form[k] ?? "").length}/250</small>
             </>
           ) : k === "clientId" && clientChoices.length > 0 ? (
             <>
               <input
+                aria-label={labels[k] || k}
                 required
                 list="client-choices"
                 value={form[k] ?? ""}
@@ -116,6 +152,7 @@ export function EntityForm({
             </>
           ) : options[k] ? (
             <select
+              aria-label={labels[k] || k}
               required
               value={form[k] ?? ""}
               onChange={(e) =>
@@ -129,9 +166,11 @@ export function EntityForm({
             </select>
           ) : (
             <input
-              required
+              aria-label={labels[k] || k}
+              required={! ["legalAddress","website","contactName","nickname"].includes(k)}
               type={k === "contactEmail" ? "email" : "text"}
               aria-invalid={!!transferErrors[k]}
+              aria-describedby={transferErrors[k] ? `field-error-${k}` : undefined}
               inputMode={k.endsWith("Minor") ? "decimal" : undefined}
               value={form[k] ?? ""}
               onChange={(e) =>
@@ -140,12 +179,14 @@ export function EntityForm({
             />
           )}
           {transferErrors[k] && (
-            <small role="alert" className="field-error">
+            <small id={`field-error-${k}`} role="alert" className="field-error">
               {transferErrors[k]}
             </small>
           )}
         </label>
       ))}
+      </div>
+      {guided && <div className="ux-form-summary"><WorkspaceSummary title={review?"Review submitted information":"Draft summary"}><dl>{formKeys.filter(k=>review || form[k]).map(k=><div key={k}><dt>{labels[k] || k}</dt><dd>{k === "clientId" ? (clientChoices.find(c=>c.clientId===form[k])?.companyName || String(form[k] ?? "—")) : k === "balanceMinor" ? `${String(form.currency || "")} ${String(form[k] ?? "—")}` : String(form[k] ?? "—")}</dd></div>)}</dl></WorkspaceSummary></div>}
       {entity === "transactions" && (
         <>
           <datalist id="transfer-accounts">
@@ -170,7 +211,8 @@ export function EntityForm({
         >
           Cancel
         </button>
-        <button
+        {guided && current > 0 && <button type="button" className="secondary" disabled={busy} onClick={()=>setStep(s=>s-1)}>Back</button>}
+        {guided && !review ? <button type="button" disabled={busy || (entity === "transactions" && Object.keys(transferErrors).length > 0)} onClick={next}>Next: {groups[current+1].label}</button> : <button
           disabled={busy || Object.keys(transferErrors).length > 0}
         >
           {busy
@@ -180,7 +222,7 @@ export function EntityForm({
               : entity === "transactions"
                 ? "Create transfer"
                 : "Register " + entity.slice(0, -1)}
-        </button>
+        </button>}
       </div>
     </form>
   );

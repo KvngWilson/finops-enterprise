@@ -157,6 +157,10 @@ export function createAuthorization({
             },
           ],
         });
+      if (/^\/transactions\/[^/]+\/documents(?:\/[^/]+)?$/.test(path)) {
+        if (own || !has(req,"transactions.read") || !has(req, read ? "documents.read" : "documents.create") || (!read && method !== "POST")) return deny(req);
+        return next();
+      }
       if (own) {
         const m = path.match(/^\/(accounts|transactions)(?:\/([^/]+))?$/);
         if (!m) return deny(req);
@@ -198,11 +202,15 @@ export function createAuthorization({
         return deny(req);
       }
       let permission;
-      if (path.startsWith("/dashboard")) permission = "dashboard.read";
+      if (method === "POST" && (path === "/approvals/policies" || /^\/approvals\/policies\/[^/]+\/activate$/.test(path))) permission = "approvals.policies.manage";
+      else if (read && ["/risk/analytics","/risk/alerts"].includes(path)) permission = "risk.assessments.read";
+      else if (method === "POST" && /^\/risk\/alerts\/[^/]+\/acknowledge$/.test(path)) permission = "risk.alerts.acknowledge";
+      else if (path === "/risk/preview" && method === "POST") permission = "risk.assessments.read";
+      else if (path.startsWith("/dashboard")) permission = "dashboard.read";
       else if (path.startsWith("/clients") && !read)
         permission = method === "POST" ? "clients.create" : "clients.update";
       else if (path.startsWith("/accounts") && !read)
-        permission = "accounts.create";
+        permission = method === "PATCH" ? "accounts.update" : "accounts.create";
       else if (path.endsWith("/process") && method === "POST")
         permission = "transactions.process";
       else if (path.startsWith("/risk-policies") && !read) {

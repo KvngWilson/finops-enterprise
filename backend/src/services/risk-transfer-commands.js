@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { fail } from "../domain/errors.js";
+import { workflowDeadline } from "../domain/approval-sla.js";
 import { stageList } from "../domain/risk-policy.js";
 const iso = () => new Date().toISOString();
 function validateTransfer(body) {
@@ -162,6 +163,7 @@ export function createRiskTransferCommands({
               status: "Pending",
               currentStage: 1,
               requiredStages: stages,
+              ...workflowDeadline(ap,assessment.riskLevel,stamp),
               createdAt: stamp,
               updatedAt: stamp,
               escalations: [],

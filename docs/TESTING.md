@@ -70,3 +70,7 @@ See [Walkthrough](WALKTHROUGH.md) for a reproducible manual verification sequenc
 The manual CI dispatch accepts `dependency_audit` to run npm registry advisory checks against backend production and frontend dependency lockfiles; high or critical findings fail the opted-in run. This requires registry connectivity and does not replace image scanning. The normal hosted/self-hosted selection and trusted-branch restrictions remain unchanged.
 
 The MongoDB query-pagination integration test runs with `RUN_INTEGRATION=1`. It checks joined workflow filtering and pagination using a disposable database. Request-context and shutdown tests run without MongoDB.
+
+### Workspace visual checks
+
+The optional `npm run test:visual` suite is isolated from authenticated E2E testing. Generate and inspect candidate baselines before enabling it as a required check. See [UI workspaces and visual acceptance](UI_WORKSPACES.md) for baseline and local gallery instructions.

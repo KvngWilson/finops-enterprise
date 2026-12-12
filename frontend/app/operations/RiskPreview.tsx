@@ -1,0 +1,10 @@
+"use client";
+import {useState,type FormEvent} from 'react';
+import {requestJson} from '../auth/client';
+import {cents} from './model';
+type Preview = {riskScore:number;riskLevel:string;requiredRoles:string[];policyVersion:number;assessedAt:string};
+export function RiskPreview(){
+  const [result,setResult]=useState<Preview|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const data=new FormData(e.currentTarget);setBusy(true);setError('');setResult(null);try{const body={sourceAccountId:String(data.get('source')),destinationAccountId:String(data.get('destination')),currency:String(data.get('currency')),amountMinor:cents(String(data.get('amount'))),description:String(data.get('description'))};setResult((await requestJson<{data:Preview}>('/api/v1/risk/preview',{method:'POST',body:JSON.stringify(body)})).data);}catch(e){setError(e instanceof Error?e.message:'Preview failed');}finally{setBusy(false);}}
+  return <details className="panel"><summary>Advisory transfer risk preview</summary><p>Staff-only, read-only estimate. Submission recalculates risk and approvals against the authoritative transaction state.</p><form className="form" onChange={()=>setResult(null)} onSubmit={submit}><fieldset disabled={busy}><label>Source account ID<input name="source" required/></label><label>Destination account ID<input name="destination" required/></label><label>Currency<select name="currency"><option>CAD</option><option>USD</option></select></label><label>Amount<input name="amount" required inputMode="decimal"/></label><label>Description<input name="description" maxLength={500} required/></label><button>Calculate advisory risk</button></fieldset></form>{error&&<p role="alert">{error}</p>}{result&&<div aria-live="polite"><strong>{result.riskLevel} · {result.riskScore}/100</strong><p>Policy version {result.policyVersion} · {result.assessedAt}</p><p>Reviewers: {result.requiredRoles.join(', ')||'None indicated'}</p></div>}</details>;
+}

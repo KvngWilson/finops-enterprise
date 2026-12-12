@@ -1,3 +1,4 @@
+import {mfaPolicyUpdate} from "./mfa-policy.js";
 import express from "express";
 import nodemailer from "nodemailer";
 import { randomUUID } from "node:crypto";
@@ -35,7 +36,9 @@ export function mountAdmin(
         ? "users.read"
         : req.method === "POST"
           ? "users.create"
-          : req.path.endsWith("/status")
+          : req.path.endsWith("/mfa-policy")
+            ? "users.mfa-policy"
+            : req.path.endsWith("/status")
             ? "users.status"
             : req.path.endsWith("/roles")
               ? "users.roles"
@@ -149,6 +152,17 @@ export function mountAdmin(
     );
     await event(req, "AUTH_USER_UPDATED", "Success", { userId: u._id });
     res.json({ data: await safeUser(await getUser(u._id)) });
+  });
+  r.patch("/users/:id/mfa-policy", async (req,res)=>{
+    if (!req.authCreatedAt || Date.now()-Date.parse(req.authCreatedAt)>600000) fail(403,"MFA_REAUTH","Sign in again before changing a user security policy");
+    const u=await getUser(req.params.id);
+    if (!req.body || Object.keys(req.body).length!==1) fail(400,"VALIDATION","Only required is accepted");
+    const {filter,update}=mfaPolicyUpdate(u,req.user._id,req.body.required);
+    const result=await users.updateOne(filter,update);
+    if(result.matchedCount!==1) fail(409,"MFA_STATE","User security state changed; reload and retry");
+    await revokeUser(u._id,false);
+    await event(req,"AUTH_MFA_POLICY_UPDATED","Success",{userId:u._id,required:req.body.required});
+    res.json({data:await safeUser(await getUser(u._id))});
   });
   r.patch("/users/:id/status", async (req, res) => {
     const u = await getUser(req.params.id),

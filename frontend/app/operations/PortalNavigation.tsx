@@ -39,7 +39,8 @@ export function PortalNavigation({
         FinOps <small>ENTERPRISE</small>
       </div>
       <p>Northbridge Commercial Bank</p>
-      <nav>
+      <nav aria-label="Primary navigation">
+        <span className="nav-group-label">WORKSPACE</span>
         {(["dashboard", "clients", "accounts", "transactions"] as Section[])
           .filter((s) =>
             s === "dashboard"
@@ -206,7 +207,7 @@ export function PortalNavigation({
         )}
         <button onClick={() => void logout()}>Sign out</button>
       </nav>
-      <div className="foot">Operations portal · Release 5</div>
+      <div className="foot">Financial operations platform</div>
     </aside>
   );
 }

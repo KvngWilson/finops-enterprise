@@ -161,7 +161,7 @@ export default function Portal({
             e,
             decodeURIComponent(part),
             false,
-            action === "edit" && e === "clients" && can("clients.update"),
+            action === "edit" && ((e === "clients" && can("clients.update")) || (e === "accounts" && can("accounts.update"))),
           );
       } else if (area === "integrations" && !own && can("integrations.read"))
         navigateAnalytics(
@@ -417,11 +417,11 @@ export default function Portal({
           "industry",
           "country",
           "contactEmail",
-          "contactPhone",
+          "contactPhone", "legalAddress", "website", "contactName",
           ...(mode === "edit" ? ["status"] : []),
         ]
       : entity === "accounts"
-        ? ["clientId", "accountType", "currency", "balanceMinor"]
+        ? (mode === "edit" ? ["nickname"] : ["clientId", "accountType", "currency", "balanceMinor"])
         : [
             "sourceAccountId",
             "destinationAccountId",
@@ -513,7 +513,7 @@ export default function Portal({
       />
       <main id="main-content" tabIndex={-1}>
         <div className="portal-topbar">
-          <span>FinOps Enterprise / Operations</span>
+          <span className="ux-context">FinOps Enterprise <span aria-hidden="true">/</span> {analyticsSection ? (analyticsSection === "report" ? "Reporting" : "Integration Management") : securityOpen ? "Identity & access" : riskOpen ? "Risk & approvals" : section[0].toUpperCase() + section.slice(1)}</span>
           <div>
             <strong>
               {user.firstName} {user.lastName}
@@ -677,6 +677,7 @@ export default function Portal({
             )}
             {(mode === "create" || mode === "edit") && (
               <EntityForm
+                key={entity + ":" + mode}
                 submit={submit}
                 mode={mode}
                 entity={entity}
