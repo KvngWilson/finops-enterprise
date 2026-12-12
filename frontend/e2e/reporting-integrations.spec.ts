@@ -87,10 +87,68 @@ test('Integration and reporting workflow', async ({ page, request }) => {
     await page.getByRole('button', { name: 'Reporting', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Open report' }).first()).toBeVisible();
     await screenshot('06-reporting-overview');
-    for (const [name, n] of [['Financial Report', '07'], ['Transaction Report', '08'], ['Client Report', '09'], ['Risk Report', '10'], ['Approval Report', '11'], ['Integration Report', '12']]) {
-        await page.getByRole('button', { name, exact: true }).click();
-        await expect(page.getByRole('heading', { name: /^Monthly / })).toBeVisible();
-        await screenshot(n + '-' + name.toLowerCase().replace(' ', '-'));
+    const reportScreens = [
+        {
+            name: 'Financial Report',
+            number: '07',
+            headings: [
+                'Monthly transaction volume (count)',
+                'Monthly cash flow'
+            ]
+        },
+        {
+            name: 'Transaction Report',
+            number: '08',
+            headings: ['Monthly transaction activity']
+        },
+        {
+            name: 'Client Report',
+            number: '09',
+            headings: ['Monthly client registrations']
+        },
+        {
+            name: 'Risk Report',
+            number: '10',
+            headings: ['Monthly risk assessments']
+        },
+        {
+            name: 'Approval Report',
+            number: '11',
+            headings: ['Monthly approval workflows']
+        },
+        {
+            name: 'Integration Report',
+            number: '12',
+            headings: ['Monthly integration requests']
+        }
+    ];
+
+    for (const { name, number, headings } of reportScreens) {
+        await page.getByRole('button', {
+            name,
+            exact: true
+        }).click();
+
+        await expect(
+            page.getByRole('heading', {
+                name,
+                exact: true
+            })
+        ).toBeVisible();
+
+        for (const heading of headings) {
+            await expect(
+                page.getByRole('heading', {
+                    name: heading,
+                    exact: true
+                }),
+                `${name}: ${heading} must be visible`
+            ).toBeVisible();
+        }
+
+        await screenshot(
+            `${number}-${name.toLowerCase().replace(/ /g, '-')}`
+        );
     }
     await page.getByRole('button', {
         name: 'Financial Report',
