@@ -4,6 +4,7 @@ import { call, type Identity } from "./client";
 export function TwoFactorSettings({ user }: { user: Identity }) {
   const [status, setStatus] = useState<{
     enabled: boolean;
+    required?: boolean;
     recoveryCodesRemaining: number;
     setupAvailable: boolean;
   } | null>(null);
@@ -93,7 +94,7 @@ export function TwoFactorSettings({ user }: { user: Identity }) {
             Use an authenticator app for a rotating six-digit code. Changes
             require a sign-in within the last ten minutes.
           </p>
-          {status.enabled ? (
+          {status.enabled && status.required ? <p>Two-factor authentication is required by your administrator. Recovery codes remaining: {status.recoveryCodesRemaining}.</p> : status.enabled ? (
             <form
               className="form"
               onSubmit={(e) => {

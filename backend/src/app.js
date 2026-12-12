@@ -1,11 +1,15 @@
+import { clientProfile, profileFields, accountSettings } from "./domain/profile-fields.js";
 import { requestContext } from "./middleware/request-context.js";
 import { mountIntegrations } from "./routes/integrations.js";
+import { mountTransactionDocuments } from "./routes/transaction-documents.js";
 import { mountReports } from "./routes/reports.js";
 import {
   mountSecurity,
   protectBusiness,
   securityErrorAudit,
 } from "./security/index.js";
+import { createApprovalPolicyService } from "./services/approval-policy-service.js";
+import { createRiskAlerts } from "./services/risk-alerts.js";
 import { risk } from "./risk.js";
 import express from "express";
 import cors from "cors";
@@ -110,6 +114,7 @@ export function createApp() {
   });
   mountIntegrations(r);
   mountReports(r);
+  mountTransactionDocuments(r);
   const send = (res, data, status = 200) => res.status(status).json({ data });
   r.get("/health", async (req, res) => {
     await db.command({ ping: 1 });
@@ -130,9 +135,10 @@ export function createApp() {
     res.json(await list(clients, q, f, { companyName: 1, clientId: 1 }));
   });
   r.post("/clients", async (req, res) => {
-    fields(req.body, clientFields);
+    fields(req.body, [...clientFields, ...profileFields]);
     const d = {
       ...validateClient(req.body),
+      ...clientProfile(req.body),
       clientId: randomUUID(),
       status: "Active",
       createdAt: now(),
@@ -154,9 +160,10 @@ export function createApp() {
   r.patch("/clients/:id", async (req, res) => {
     fields(req.body, [
       ...clientFields.filter((k) => k !== "registrationNumber"),
+      ...profileFields,
       "status",
     ]);
-    const d = validateClient(req.body, true);
+    const d = { ...validateClient(req.body, true), ...clientProfile(req.body) };
     if (req.body.status !== undefined)
       d.status = choice(req.body.status, "status", metadata.clientStatuses);
     const result = await clients.findOneAndUpdate(
@@ -200,6 +207,12 @@ export function createApp() {
     await accounts.insertOne({ ...d });
     res.location(`/api/v1/accounts/${d.accountId}`);
     send(res, d, 201);
+  });
+  r.patch("/accounts/:id", async (req, res) => {
+    const settings = accountSettings(req.body);
+    const updated = await accounts.findOneAndUpdate({accountId: id(req.params.id)}, {$set: {...settings, updatedAt: now()}}, {returnDocument: "after", projection: clean});
+    if (!updated) fail(404, "NOT_FOUND", "Account not found");
+    send(res, updated);
   });
   r.get("/accounts/:id", async (req, res) => {
     const d = await find(accounts, "accountId", req.params.id);
@@ -346,6 +359,11 @@ export function createApp() {
   r.post("/risk-policies/:id/activate", async (req, res) =>
     send(res, await risk.activatePolicy(req.params.id, req.body.actorId)),
   );
+  const riskAlerts = createRiskAlerts(db);
+  r.get("/risk/analytics", async (req,res)=>send(res,await riskAlerts.analytics()));
+  r.get("/risk/alerts", async (req,res)=>send(res,await riskAlerts.recent()));
+  r.post("/risk/alerts/:id/acknowledge", async (req,res)=>{fields(req.body,[]);send(res,await riskAlerts.acknowledge(req.params.id,req.user._id));});
+  r.post("/risk/preview", async (req,res) => send(res,await risk.previewTransfer(req.body)));
   r.get("/risk-assessments", async (req, res) =>
     res.json(await risk.listAssessments(req.query)),
   );
@@ -355,6 +373,9 @@ export function createApp() {
   r.get("/risk/dashboard", async (req, res) =>
     send(res, await risk.dashboard()),
   );
+  const approvalPolicyService = createApprovalPolicyService(db);
+  r.post("/approvals/policies", async(req,res)=>send(res,await approvalPolicyService.create(req.body,req.user._id),201));
+  r.post("/approvals/policies/:id/activate", async(req,res)=>{fields(req.body,[]);send(res,await approvalPolicyService.activate(id(req.params.id),req.user._id));});
   r.get("/approvals/policies", async (req,res)=>send(res,await risk.listApprovalPolicies()));
   r.get("/approval-workflows", async (req, res) =>
     res.json(await risk.listWorkflows(req.query)),

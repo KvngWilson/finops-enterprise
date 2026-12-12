@@ -1,4 +1,5 @@
 "use client";
+import { TransactionDocuments } from "./TransactionDocuments";
 import { MetricStrip } from "../workspace";
 import { cash } from "./model";
 import type { ReactNode } from "react";
@@ -56,12 +57,14 @@ export function RecordDetail({
           </>
         )}
       </div>
+      {entity === "transactions" && !own && can("documents.read") && <TransactionDocuments key={detail.transactionId} transactionId={detail.transactionId} writable={can("documents.create")}/>}
       {entity === "clients" && <MetricStrip label="Client summary" items={[
         {label:"Status",value:<Status value={detail.status}/>},
         {label:"Industry",value:detail.industry},
         {label:"Country",value:detail.country},
         {label:"Associated accounts",value:Array.isArray(detail.accounts) ? detail.accounts.length : undefined},
       ]}/>}
+      {entity === "accounts" && !own && can("accounts.update") && <button onClick={edit}>Edit account settings</button>}
       {entity === "accounts" && <MetricStrip label="Account summary" items={[
         {label:"Current balance",value:cash(detail.balanceMinor,detail.currency)},
         {label:"Currency",value:detail.currency}, {label:"Account type",value:detail.accountType},
@@ -107,7 +110,7 @@ export function RecordDetail({
               entity === "clients"
                 ? [
                     "clientId",
-                    "companyName",
+                    "companyName", "legalAddress", "website", "contactName",
                     "registrationNumber",
                     "industry",
                     "country",
@@ -118,7 +121,7 @@ export function RecordDetail({
                 : entity === "accounts"
                   ? [
                       "accountId",
-                      "accountNumber",
+                      "accountNumber", "nickname",
                       "accountType",
                       "currency",
                       "balanceMinor",

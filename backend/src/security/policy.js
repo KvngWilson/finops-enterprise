@@ -13,6 +13,7 @@ const admin = [
   "users.update",
   "users.status",
   "users.roles",
+  "users.mfa-policy",
   "roles.read",
   "roles.create",
   "roles.update",
@@ -22,10 +23,15 @@ const admin = [
   "clients.create",
   "clients.update",
   "accounts.create",
+  "accounts.update",
+  "documents.read",
+  "documents.create",
   "risk.policies.create",
   "risk.policies.update",
   "risk.policies.activate",
   "risk.cases.assign",
+  "risk.alerts.acknowledge",
+  "approvals.policies.manage",
   "audit.read",
 ];
 export const rolePermissions = {
@@ -34,6 +40,8 @@ export const rolePermissions = {
     ...staffRead,
     "dashboard.read",
     "transactions.process",
+    "documents.read",
+    "documents.create",
     "audit.read",
   ],
   "Operations Reviewer": [
@@ -53,8 +61,8 @@ export const rolePermissions = {
     "approvals.critical.stage2",
     "audit.read",
   ],
-  "Risk Analyst": [...staffRead, "risk.cases.manage", "audit.read"],
-  Auditor: [...staffRead, "audit.read"],
+  "Risk Analyst": [...staffRead, "risk.cases.manage", "risk.alerts.acknowledge", "audit.read"],
+  Auditor: [...staffRead, "audit.read", "documents.read"],
   Customer: [
     "accounts.own.read",
     "transactions.own.read",
@@ -129,6 +137,6 @@ export const allPermissions = [
 // Only non-administrative, non-approval permissions are editable in custom roles.
 export const editablePermission = (p) =>
   allPermissions.includes(p) &&
-  !/^integrations\.(?!read$)|^reports\.|^users\.|^roles\.|^permissions\.|\.own\.|^approvals\.(?!read$)|^risk\.policies\.(?!read$)|^risk\.cases\.assign$/.test(
+  !/^integrations\.(?!read$)|^reports\.|^users\.|^roles\.|^permissions\.|\.own\.|^approvals\.(?!read$)|^risk\.policies\.(?!read$)|^risk\.cases\.assign$|^risk\.alerts\.acknowledge$|^documents\.create$|^accounts\.update$/.test(
     p,
   );

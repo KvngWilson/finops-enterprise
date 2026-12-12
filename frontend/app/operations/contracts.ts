@@ -15,6 +15,9 @@ export interface ClientCreate {
   country: string;
   contactEmail: string;
   contactPhone: string;
+  legalAddress?: string;
+  website?: string;
+  contactName?: string;
 }
 export type ClientUpdate = Omit<ClientCreate, "registrationNumber"> & { status: ClientStatus };
 export interface ClientRecord extends ClientCreate {
@@ -33,6 +36,7 @@ export interface AccountCreate {
 export interface AccountRecord extends AccountCreate {
   accountId: string;
   accountNumber: string;
+  nickname?: string;
   status: AccountStatus;
   createdAt: string;
   clientName?: string;
@@ -109,4 +113,5 @@ export type OperationCommand =
   | { entity: "clients"; method: "POST"; body: ClientCreate }
   | { entity: "clients"; method: "PATCH"; id: string; body: ClientUpdate }
   | { entity: "accounts"; method: "POST"; body: AccountCreate }
+  | { entity: "accounts"; method: "PATCH"; id: string; body: { nickname: string } }
   | { entity: "transactions"; method: "POST"; body: TransferCreate };

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Pager, Status, human as humanLabel } from "./ui";
+import { CashFlowChart } from "./CashFlowChart";
 import { ReportChart } from "./charts";
 import { secureFetch, requestJson, type Identity } from "./auth/client";
 type Data = Record<string, any>;
@@ -541,6 +542,7 @@ export function ReportingIntegrationWorkspace({
             <ReportChart title={reportChartLabels[screen]?.trend || "Monthly activity"} values={data.trend} />
             <Distribution title={reportChartLabels[screen]?.distribution} values={data.distribution} />
           </div>
+          {screen === "financial" && Array.isArray(data.cashFlow) && <CashFlowChart rows={data.cashFlow}/>}
           <Table rows={data.rows} />
         </>
       )}

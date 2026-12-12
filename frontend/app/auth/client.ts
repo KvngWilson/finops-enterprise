@@ -7,6 +7,7 @@ export type Identity = {
   permissions: string[];
   linkedProviders: string[];
   mfaEnabled?: boolean;
+  mfaRequired?: boolean;
 };
 export const credentials = { token: "", csrf: "" };
 let refreshing: Promise<boolean> | null = null;

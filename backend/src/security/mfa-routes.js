@@ -164,6 +164,7 @@ export function mountMfaRoutes(
   r.get("/mfa/status", auth, async (req, res) =>
     res.json({
       enabled: !!req.user.mfa,
+      required: !!req.user.mfaRequired,
       recoveryCodesRemaining: req.user.mfa?.recoveryHashes.length ?? 0,
       setupAvailable: /^[a-fA-F0-9]{64}$/.test(
         process.env.MFA_ENCRYPTION_KEY || "",
@@ -255,6 +256,7 @@ export function mountMfaRoutes(
   });
   r.post("/mfa/disable", auth, limiter, async (req, res) => {
     await recentLogin(req);
+    if (req.user.mfaRequired) fail(403,"MFA_POLICY_REQUIRED","Your administrator requires two-factor authentication");
     if (!req.user.mfa)
       fail(409, "MFA_DISABLED", "Two-factor authentication is not enabled");
     await limitMfa(req.user._id);
@@ -268,6 +270,7 @@ export function mountMfaRoutes(
         status: "Active",
         authVersion: authVersion(req.user),
         mfa: { $exists: true },
+        mfaRequired: { $ne: true },
       },
       { $unset: { mfa: "" }, $set: { authVersion: randomUUID() } },
     );

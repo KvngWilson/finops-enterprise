@@ -255,6 +255,7 @@ export default function SecurityWorkspace({
               </div>
             </dl>
           )}
+          {detail && <section className="panel"><h3>Effective access policy</h3><p>MFA enrollment: {detail.mfaEnabled ? "Enabled" : "Not enabled"}. Policy: {detail.mfaRequired ? "Required" : "Optional"}.</p>{user.permissions.includes("users.mfa-policy") && <p className="ui-muted">Changing a policy requires a recent sign-in and revokes the selected user’s existing sessions.</p>}{user.permissions.includes("users.mfa-policy") && detail.id !== user.id && (detail.mfaEnabled || detail.mfaRequired) && <button type="button" onClick={()=>{if(window.confirm("Change MFA policy and revoke this user’s active sessions?"))void run(async()=>{const j=await call("/api/users/"+encodeURIComponent(detail.id)+"/mfa-policy","PATCH",{required:!detail.mfaRequired});setDetail(j.data);});}}>{detail.mfaRequired ? "Make MFA optional" : "Require enrolled MFA"}</button>}<details><summary>Effective permissions ({detail.permissions?.length ?? 0})</summary><ul>{(detail.permissions||[]).map((p:string)=><li key={p}>{p}</li>)}</ul></details></section>}
           <form
             className="form"
             onSubmit={(e) => {

@@ -161,7 +161,7 @@ export default function Portal({
             e,
             decodeURIComponent(part),
             false,
-            action === "edit" && e === "clients" && can("clients.update"),
+            action === "edit" && ((e === "clients" && can("clients.update")) || (e === "accounts" && can("accounts.update"))),
           );
       } else if (area === "integrations" && !own && can("integrations.read"))
         navigateAnalytics(
@@ -417,11 +417,11 @@ export default function Portal({
           "industry",
           "country",
           "contactEmail",
-          "contactPhone",
+          "contactPhone", "legalAddress", "website", "contactName",
           ...(mode === "edit" ? ["status"] : []),
         ]
       : entity === "accounts"
-        ? ["clientId", "accountType", "currency", "balanceMinor"]
+        ? (mode === "edit" ? ["nickname"] : ["clientId", "accountType", "currency", "balanceMinor"])
         : [
             "sourceAccountId",
             "destinationAccountId",

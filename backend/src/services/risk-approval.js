@@ -1,4 +1,5 @@
 import { RISK_RULES, DEFAULT_THRESHOLDS, APPROVAL_STAGES, ACTORS, DEFAULT_POLICY, DEFAULT_APPROVAL_POLICY } from "../domain/risk-policy.js";
+import { createRiskPreview } from "./risk-preview.js";
 import { createRiskQueries } from "./risk-queries.js";
 import { createRiskRepositories } from "../repositories/risk-repositories.js";
 import { createRiskPolicyService } from "./risk-policy-service.js";
@@ -24,6 +25,7 @@ export function createRiskApprovalService(database) {
     await assessments.createIndex({ transactionId: 1 }, { unique: true });
     await assessments.createIndex({ assessedAt: -1 });
     await assessments.createIndex({ riskLevel: 1, assessedAt: -1 });
+    await approvalPolicies.createIndex({policyKey:1},{unique:true,partialFilterExpression:{policyKey:{$type:"string"}}});
     await approvalPolicies.createIndex(
       { policyId: 1, version: 1 },
       { unique: true },
@@ -32,6 +34,7 @@ export function createRiskApprovalService(database) {
     await workflows.createIndex({ transactionId: 1, status: 1 });
     await workflows.createIndex({ status: 1, currentStage: 1 });
     await workflows.createIndex({ status: 1, createdAt: -1 });
+    await workflows.createIndex({status:1,dueAt:1});
     await workflows.createIndex({ transactionId: 1 }, { unique: true });
     await decisions.createIndex({ decisionId: 1 }, { unique: true });
     await decisions.createIndex({ workflowId: 1, stageNumber: 1 });
@@ -43,6 +46,7 @@ export function createRiskApprovalService(database) {
     await actors.createIndex({ role: 1 });
   }
   async function seedDefaults() {
+    await db.collection("approval_policy_locks").updateOne({_id:"activation"},{$setOnInsert:{revision:0}},{upsert:true});
     await db
       .collection("risk_policy_locks")
       .updateOne(
@@ -69,6 +73,7 @@ export function createRiskApprovalService(database) {
   }
   return {
     ...createRiskQueries(repositories),
+    previewTransfer: createRiskPreview({...repositories,activeRiskPolicy,evaluateRisk}),
     ...policyCommands,
     ...transfers,
     ...approvals,

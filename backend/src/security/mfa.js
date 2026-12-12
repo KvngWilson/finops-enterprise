@@ -110,4 +110,5 @@ export function provisioningUri(secret, email) {
 export const authVersion = (user) => user.authVersion ?? null;
 export const validAuthVersion = (user, registry) =>
   authVersion(user) === (registry.authVersion ?? null) &&
+  (!user.mfaRequired || !!user.mfa) &&
   (!user.mfa || registry.mfaVerified === true);

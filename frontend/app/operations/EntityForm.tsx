@@ -41,8 +41,8 @@ export function EntityForm({
   const guided = mode === "create";
   const groups = entity === "clients" ? [
     {label:"Basic information",keys:["companyName","registrationNumber"]},
-    {label:"Business details",keys:["industry","country"]},
-    {label:"Contacts",keys:["contactEmail","contactPhone"]},
+    {label:"Business details",keys:["industry","country","legalAddress","website"] .filter(k=>formKeys.includes(k))},
+    {label:"Contacts",keys:["contactEmail","contactPhone","contactName"].filter(k=>formKeys.includes(k))},
     {label:"Review & create",keys:[]},
   ] : entity === "accounts" ? [
     {label:"Client & account setup",keys:["clientId","accountType"]},
@@ -74,7 +74,7 @@ export function EntityForm({
       </h2>
       {guided && <Steps labels={groups.map(g=>g.label)} current={current}/>}
       {guided && <h3>{groups[current].label}</h3>}
-      {entity === "transactions" && guided && current === 1 && <div className="ux-form-summary"><WorkspaceSummary title="Assessment and approval"><p>The server calculates risk from current account and policy data at submission. Any required approval stages are assigned by the server.</p><p>No risk score or processing eligibility is available before submission. Supporting document uploads are not available in this deployment.</p></WorkspaceSummary></div>}
+      {entity === "transactions" && guided && current === 1 && <div className="ux-form-summary"><WorkspaceSummary title="Assessment and approval"><p>The server calculates risk from current account and policy data at submission. Any required approval stages are assigned by the server.</p><p>No risk score or processing eligibility is available before submission. Authorized staff can attach plain-text supporting evidence after transaction creation.</p></WorkspaceSummary></div>}
       <div ref={fields} className="ux-form-fields">
       {visibleKeys.map((k) => (
         <label key={k}>
@@ -167,7 +167,7 @@ export function EntityForm({
           ) : (
             <input
               aria-label={labels[k] || k}
-              required
+              required={! ["legalAddress","website","contactName","nickname"].includes(k)}
               type={k === "contactEmail" ? "email" : "text"}
               aria-invalid={!!transferErrors[k]}
               aria-describedby={transferErrors[k] ? `field-error-${k}` : undefined}

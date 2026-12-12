@@ -30,12 +30,17 @@ export function operationCommand(entity: Entity, mode: "list" | "detail" | "crea
     const body = {
       companyName: draft.companyName, industry: draft.industry,
       country: draft.country, contactEmail: draft.contactEmail, contactPhone: draft.contactPhone,
+      ...Object.fromEntries(["legalAddress", "website", "contactName"].filter(k => draft[k] !== undefined).map(k => [k, draft[k]])),
     };
     if (mode === "edit") {
       if (!id) throw new Error("Client identifier is required for editing");
       return { entity, method: "PATCH", id, body: { ...body, status: draft.status } };
     }
     return { entity, method: "POST", body: { ...body, registrationNumber: draft.registrationNumber } };
+  }
+  if (entity === "accounts" && mode === "edit") {
+    if (!id) throw new Error("Account identifier is required for editing");
+    return { entity, method: "PATCH", id, body: { nickname: String(draft.nickname ?? "") } };
   }
   if (entity === "accounts") return {
     entity, method: "POST", body: {

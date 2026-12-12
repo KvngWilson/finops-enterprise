@@ -800,3 +800,9 @@ button[aria-current="true"]{outline:2px solid var(--blue);outline-offset:2px}
   .ui-entity-form .ux-form-fields > label { overflow-wrap:anywhere; }
   .ui-table-footer .ui-pagination { width:100%; }
 }
+
+/* Cash-flow bars retain exact monetary labels and separate currency scales. */
+.cash-flow-track {height: 8px; background: #e6edf7; border-radius: 4px; overflow: hidden; margin-bottom: 4px;}
+.cash-flow-in, .cash-flow-out {height:100%; border-radius:4px;}
+.cash-flow-in {background:#185fbe;}
+.cash-flow-out {background:#b45309;}

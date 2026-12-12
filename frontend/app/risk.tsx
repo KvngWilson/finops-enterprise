@@ -4,6 +4,9 @@ import { Fields, Pager, Status, human, Modal } from "./ui";
 import PolicyEditor from "./policy-editor";
 import { ReportChart } from "./charts";
 import { MetricStrip } from "./workspace";
+import { ApprovalPolicyAdmin } from "./ApprovalPolicyAdmin";
+import { RiskAnalytics } from "./RiskAnalytics";
+import { RiskPreview } from "./operations/RiskPreview";
 import { ApprovalPolicyDirectory, type ApprovalPolicy } from "./approval-policy-directory";
 import { requestJson, type Identity } from "./auth/client";
 type Data = Record<string, any>;
@@ -188,9 +191,9 @@ export default function RiskWorkspace({
         {label:"Total workflows",value:approval.totalWorkflows},
         {label:"Pending",value:approval.Pending,tone:"amber"}, {label:"In review",value:approval.InReview},
         {label:"Approved",value:approval.Approved,tone:"green"}, {label:"Rejected",value:approval.Rejected,tone:"red"},
-        {label:"Escalated",value:approval.Escalated,tone:"amber"},
+        {label:"Escalated",value:approval.Escalated,tone:"amber"}, {label:"Overdue",value:approval.overdue,tone:"red"},
       ]}/>}
-      {tab === "approval-workflows" && <div className="ui-tabs" aria-label="Approval views">{[{label:"All workflows",query:{}},{label:"Pending queue",query:{queue:"true"}},{label:"Approved",query:{status:"Approved"}},{label:"Rejected",query:{status:"Rejected"}}].map(view=><button type="button" key={view.label} className="secondary" aria-pressed={Object.entries(view.query).every(([k,v])=>applied[k]===v) && (Object.keys(view.query).length>0 || (!applied.queue && !applied.status))} onClick={()=>{const next:Record<string,string>={...applied};delete next.status;delete next.queue;Object.assign(next,view.query);setFilters(next);setApplied(next);setPage(1);}}>{view.label}</button>)}</div>}
+      {tab === "approval-workflows" && <div className="ui-tabs" aria-label="Approval views">{[{label:"All workflows",query:{}},{label:"Pending queue",query:{queue:"true"}},{label:"Overdue",query:{overdue:"true"}},{label:"Approved",query:{status:"Approved"}},{label:"Rejected",query:{status:"Rejected"}}].map(view=><button type="button" key={view.label} className="secondary" aria-pressed={Object.entries(view.query).every(([k,v])=>applied[k]===v) && (Object.keys(view.query).length>0 || (!applied.queue && !applied.status && !applied.overdue))} onClick={()=>{const next:Record<string,string>={...applied};delete next.status;delete next.queue;delete next.overdue;Object.assign(next,view.query);setFilters(next);setApplied(next);setPage(1);}}>{view.label}</button>)}</div>}
       {tab === "approval-workflows" ? (
         <div className="ui-detail-grid">
           <ReportChart
@@ -272,6 +275,7 @@ export default function RiskWorkspace({
       <p className="ui-muted">
         Actions are attributed to the authenticated user.
       </p>
+      {tab === "risk-assessments" && user.permissions.includes("risk.assessments.read") && <><RiskPreview/><RiskAnalytics canAcknowledge={user.permissions.includes("risk.alerts.acknowledge")}/></>}
       {tab === "risk-policies" &&
         user.permissions.includes("risk.policies.create") && (
           <form
@@ -313,7 +317,7 @@ export default function RiskWorkspace({
             <button disabled={busy || !actor}>Create draft</button>
           </form>
         )}
-      {tab === "approval-workflows" && <ApprovalPolicyDirectory policies={approvalPolicies}/>}
+      {tab === "approval-workflows" && <><ApprovalPolicyDirectory policies={approvalPolicies}/>{user.permissions.includes("approvals.policies.manage") && <ApprovalPolicyAdmin policies={approvalPolicies} onChange={load}/>}</>}
       {tab !== "risk-policies" && (
         <form
           className="filters"
@@ -566,7 +570,7 @@ export default function RiskWorkspace({
                   "approvalStatus",
                 ]}
               />
-              <h3>Approval matrix</h3>
+              <h3>Approval matrix</h3><p>Workflow deadline: {detail.dueAt || "Not configured for this policy version"}. Expiry does not bypass required approvals.</p>
               {(detail.requiredStages || []).length > 0 && <div className="ux-approval-stages">{detail.requiredStages.map((s:Data)=><section key={s.stageNumber} className="ux-summary"><strong>Stage {s.stageNumber}</strong><p>{human(s.requiredRole)}</p><Status value={s.status}/></section>)}</div>}
               <div className="tablewrap">
                 <table>

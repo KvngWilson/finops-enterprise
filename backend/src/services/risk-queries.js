@@ -1,3 +1,4 @@
+import { overdueFilter } from "../domain/approval-sla.js";
 import { fail } from "../domain/errors.js";
 import { aggregatePage, dateFilter } from "./risk-query-utils.js";
 
@@ -31,6 +32,10 @@ export function createRiskQueries({
     if (q.queue === "true")
       filter.status = q.status ?? { $in: ["Pending", "InReview", "Escalated"] };
     else if (q.status) filter.status = q.status;
+    if (q.overdue !== undefined && !["true", "false"].includes(q.overdue)) fail(400, "VALIDATION", "overdue must be true or false");
+    if (q.overdue === "true") {
+      filter.$and = [overdueFilter()];
+    }
     const from = dateFilter(q.from, "from"),
       to = dateFilter(q.to, "to", true);
     if (from && to && from > to)
@@ -191,6 +196,11 @@ export function createRiskQueries({
           projection: {
             _id: 0,
             policyId: 1,
+            policyKey: 1,
+            description: 1,
+            slaMinutes: 1,
+            activatedBy: 1,
+            createdBy: 1,
             version: 1,
             name: 1,
             status: 1,
@@ -234,6 +244,7 @@ export function createRiskQueries({
       ...counts,
       totalWorkflows: rows.length,
       highRiskPending,
+      overdue: await workflows.countDocuments(overdueFilter()),
       averageCompletionMs: completed.length
         ? Math.round(completed.reduce((a, b) => a + b, 0) / completed.length)
         : 0,
