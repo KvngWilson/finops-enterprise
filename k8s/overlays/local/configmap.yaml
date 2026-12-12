@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: finops-enterprise
+data:
+  PUBLIC_ORIGIN: http://localhost:3128
+  KEYCLOAK_PUBLIC_URL: http://localhost:8081
+  SMTP_FROM: finops@example.test
+  EXTERNAL_SERVICE_ALLOWED_ORIGINS: http://external-service:4000
+  BOOTSTRAP_ADMIN_EMAIL: admin@finops.example
+  FRONTEND_ORIGIN: http://localhost:3128
+  MONGODB_DATABASE: finops
+  EXTERNAL_SERVICE_URL: http://external-service:4000
+  KEYCLOAK_INTERNAL_URL: http://keycloak:8080

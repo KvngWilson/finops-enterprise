@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongo
+  namespace: finops-enterprise
+  labels:
+    app: mongo
+    tier: database
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mongo
+  template:
+    metadata:
+      labels:
+        app: mongo
+        tier: database
+    spec:
+      containers:
+      - name: mongo
+        image: mongo:7.0
+        ports:
+        - containerPort: 27017
+          name: mongo
+        volumeMounts:
+        - name: mongo-storage
+          mountPath: /data/db
+        resources:
+          requests:
+            memory: 128Mi
+            cpu: 100m
+          limits:
+            memory: 1Gi
+            cpu: '1'
+        livenessProbe:
+          exec:
+            command:
+            - mongosh
+            - --eval
+            - db.adminCommand('ping')
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 10
+        readinessProbe:
+          exec:
+            command:
+            - mongosh
+            - --quiet
+            - --eval
+            - 'quit(db.hello().isWritablePrimary ? 0 : 1)'
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 8
+        args:
+        - --replSet
+        - rs0
+        - --bind_ip_all
+      volumes:
+      - name: mongo-storage
+        persistentVolumeClaim:
+          claimName: mongo-pvc
+  serviceName: mongo
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+  namespace: finops-enterprise
+  labels:
+    app: mongo
+spec:
+  type: ClusterIP
+  ports:
+  - port: 27017
+    targetPort: 27017
+    protocol: TCP
+    name: mongo
+  selector:
+    app: mongo
+  clusterIP: None
+  publishNotReadyAddresses: true

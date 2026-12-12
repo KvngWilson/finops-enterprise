@@ -97,6 +97,22 @@ function validateClient(b, partial = false) {
 }
 export function createApp() {
   const app = express();
+  app.get("/live", (_req, res) => res.sendStatus(200));
+  if (process.env.INTERNAL_METRICS === "1") {
+    let requests = 0, errors = 0;
+    app.get("/metrics", (_req, res) => {
+      res.type("text/plain").send(
+        `finops_requests_total ${requests}\nfinops_errors_total ${errors}\n`,
+      );
+    });
+    app.use((_req, res, next) => {
+      res.once("finish", () => {
+        requests++;
+        if (res.statusCode >= 500) errors++;
+      });
+      next();
+    });
+  }
   app.use(requestContext());
   app.use(
     cors({ origin: process.env.FRONTEND_ORIGIN || "http://localhost:8080", exposedHeaders: ["X-Request-ID"] }),

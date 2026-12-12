@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: finops-enterprise
+resources:
+- ../../base
+- ../../edge
+configMapGenerator:
+- name: app-config
+  literals:
+  - PUBLIC_ORIGIN=https://production.example.invalid
+  - KEYCLOAK_PUBLIC_URL=https://id.production.example.invalid
+  - SMTP_FROM=finops@production.example.invalid
+  - EXTERNAL_SERVICE_ALLOWED_ORIGINS=https://integration.production.example.invalid
+  - BOOTSTRAP_ADMIN_EMAIL=admin@finops.example
+  - FRONTEND_ORIGIN=https://production.example.invalid
+  - MONGODB_DATABASE=finops
+  - EXTERNAL_SERVICE_URL=https://integration.production.example.invalid
+  - KEYCLOAK_INTERNAL_URL=https://id.production.example.invalid
+patches:
+- target:
+    kind: Ingress
+    name: finops-enterprise-ingress
+  patch: "- op: replace\n  path: /spec/rules/0/host\n  value: production.example.invalid\n- op: replace\n  path:\
+    \ /spec/tls/0/hosts/0\n  value: production.example.invalid\n"

@@ -1,0 +1,29 @@
+name: Manual Kubernetes release
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        type: choice
+        options: [staging, production]
+        required: true
+permissions:
+  contents: read
+concurrency: finops-k8s-${{ inputs.stage }}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.stage }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+      - env:
+          CONFIG: ${{ secrets.KUBE_CONFIG_B64 }}
+          EXPECTED_CONTEXT: ${{ vars.KUBE_CONTEXT }}
+          STAGE: ${{ inputs.stage }}
+        run: |
+          umask 077
+          export KUBECONFIG="$RUNNER_TEMP/finops-config"
+          trap 'rm -f "$KUBECONFIG"' EXIT
+          printf %s "$CONFIG" | base64 -d > "$KUBECONFIG"
+          export RELEASE=$GITHUB_SHA IMAGE_BASE=ghcr.io/${GITHUB_REPOSITORY,,}
+          bash scripts/k8s/release.sh "$STAGE"
