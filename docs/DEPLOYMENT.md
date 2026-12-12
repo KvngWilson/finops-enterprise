@@ -2,9 +2,11 @@
 
 [Return to README](../README.md)
 
+For local Kubernetes, managed cluster releases and Flux, see the [Kubernetes runbook](KUBERNETES.md). The commands below target Docker Compose.
+
 ## Local setup
 
-Use Docker with Compose v2 and sufficient resources to run MongoDB, PostgreSQL, Keycloak and the two Node.js services. Clone the repository, copy `.env.example` to `.env`, and fill in secrets before validation.
+Use Docker with Compose v2 and sufficient resources to run MongoDB, PostgreSQL, Keycloak and the three Node.js services. Clone the repository, copy `.env.example` to `.env`, and fill in secrets before validation.
 
 | Variable                                   | Default / purpose                                                |
 | ------------------------------------------ | ---------------------------------------------------------------- |
@@ -68,3 +70,5 @@ CD publishes images to GHCR after successful trusted main CI. Set `FINOPS_PUBLIS
 Backend responses include a server-generated `X-Request-ID`. Structured `http.request` logs contain that identifier, method, status, completion flag and duration; they intentionally omit URLs, request bodies, cookies and authorization headers. Successful health probes are omitted. Shutdown drains HTTP connections and closes MongoDB, with a ten-second deadline. Allow a longer container stop grace period if deployments need to drain longer-running work.
 
 For backups, use a replica-set-consistent backup procedure appropriate to the deployed MongoDB version (for example, a full replica-set dump with oplog capture). Encrypt and restrict the backup and separately protect the persistent MFA encryption key and identity-provider secrets. Restore into an isolated environment, check document counts and indexes, run the integration suite and verify sampled financial balances and MFA recovery before accepting the backup. Do not restore over a live database for a verification exercise. These are operator procedures, not automated backup certification.
+
+For Kubernetes failure isolation and recovery, see [Operations](OPERATIONS.md).

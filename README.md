@@ -64,7 +64,7 @@ A customer initiates an authorized transfer. The service captures a risk assessm
 | Application persistence    | MongoDB 7, official Node.js driver                                |
 | Identity                   | Express sessions, connect-mongo, JOSE, Keycloak 26.4, Google OIDC |
 | Identity provider database | PostgreSQL 16                                                     |
-| Networking and deployment  | NGINX, Docker Compose                                             |
+| Networking and deployment  | NGINX, Docker Compose, Kubernetes and Kustomize                   |
 | Verification               | Node.js test runner, Vitest, React Testing Library, Playwright    |
 
 ## Quick start
@@ -89,14 +89,14 @@ docker compose up --build -d
 docker compose ps -a
 ```
 
-**Current deployment note:** if the Compose validator reports duplicate service keys or an invalid Keycloak dependency, see the correction in [Deployment](docs/DEPLOYMENT.md#current-compose-blocker) before starting the stack.
+For Minikube or Kind, use the [Kubernetes runbook](docs/KUBERNETES.md). Stop Compose before using the same ports.
 
 | Endpoint                             | Address                                                                    |
 | ------------------------------------ | -------------------------------------------------------------------------- |
 | Application                          | [http://localhost:3128](http://localhost:3128)                             |
 | API health                           | [http://localhost:3128/api/v1/health](http://localhost:3128/api/v1/health) |
 | Keycloak administration              | [http://localhost:8081/admin/](http://localhost:8081/admin/)               |
-| Local mail viewer (optional profile) | [http://localhost:8025](http://localhost:8025)                             |
+| Local mail viewer (optional profile) | [http://localhost:9000](http://localhost:9000)                             |
 
 Sign in with the configured bootstrap administrator, create role-specific test users and associate customer users with existing client records. Use [Identity setup](docs/IDENTITY.md) for Keycloak, Google and email configuration, then follow the [product walkthrough](docs/WALKTHROUGH.md).
 
@@ -123,19 +123,22 @@ finops-enterprise/
 
 ## Documentation
 
-| Guide                                      | Focus                                                                |
-| ------------------------------------------ | -------------------------------------------------------------------- |
-| [Architecture](docs/ARCHITECTURE.md)       | Components, persistence, transaction semantics and design trade-offs |
-| [Deployment](docs/DEPLOYMENT.md)           | Environment configuration, lifecycle, health and troubleshooting     |
-| [Identity setup](docs/IDENTITY.md)         | Local users, Keycloak, Google, linking and mail delivery             |
-| [Security model](docs/SECURITY.md)         | Authentication, RBAC, resource scope, auditing and limitations       |
-| [API reference](docs/API.md)               | Financial, risk, identity and administration endpoints               |
-| [Testing and CI](docs/TESTING.md)          | Unit, integration, browser tests and verification status             |
-| [Product walkthrough](docs/WALKTHROUGH.md) | Reproducible workflows for a technical demonstration                 |
-| [Roadmap](docs/ROADMAP.md)                 | Prioritized reliability and production-hardening work                |
-| [UI workspaces](docs/UI_WORKSPACES.md)     | Workspace workflows, visual checks and remaining design gaps         |
-| [Contributing](CONTRIBUTING.md)            | Development and review conventions                                   |
-| [Security reporting](SECURITY.md)          | Responsible disclosure and safe handling of data                     |
+| Guide                                              | Focus                                                                |
+| -------------------------------------------------- | -------------------------------------------------------------------- |
+| [Architecture](docs/ARCHITECTURE.md)               | Components, persistence, transaction semantics and design trade-offs |
+| [Kubernetes](docs/KUBERNETES.md)                   | Local gateway, cluster scripts and managed releases                  |
+| [Operations](docs/OPERATIONS.md)                   | Health checks, incident response and recovery                        |
+| [Integrations](docs/INTEGRATIONS_AND_REPORTING.md) | External processing and financial reports                            |
+| [Deployment](docs/DEPLOYMENT.md)                   | Environment configuration, lifecycle, health and troubleshooting     |
+| [Identity setup](docs/IDENTITY.md)                 | Local users, Keycloak, Google, linking and mail delivery             |
+| [Security model](docs/SECURITY.md)                 | Authentication, RBAC, resource scope, auditing and limitations       |
+| [API reference](docs/API.md)                       | Financial, risk, identity and administration endpoints               |
+| [Testing and CI](docs/TESTING.md)                  | Unit, integration, browser tests and verification status             |
+| [Product walkthrough](docs/WALKTHROUGH.md)         | Reproducible workflows for a technical demonstration                 |
+| [Roadmap](docs/ROADMAP.md)                         | Prioritized reliability and production-hardening work                |
+| [UI workspaces](docs/UI_WORKSPACES.md)             | Workspace workflows, visual checks and remaining design gaps         |
+| [Contributing](CONTRIBUTING.md)                    | Development and review conventions                                   |
+| [Security reporting](SECURITY.md)                  | Responsible disclosure and safe handling of data                     |
 
 ## Verification
 
@@ -173,6 +176,6 @@ No software license has been declared in the reviewed repository. Do not assume 
 
 The platform includes a simulated external financial service, risk-gated idempotent dispatch, six permission-scoped reports, CSV/PDF exports and dashboard analytics. See [Integrations and reporting](docs/INTEGRATIONS_AND_REPORTING.md), [Deployment](docs/DEPLOYMENT.md), and [Testing](docs/TESTING.md).
 
-For authenticator enrollment and recovery, see [Two-factor authentication](docs/TWO_FACTOR_AUTH.md).
+For authenticator enrollment and recovery, see [Two-factor authentication](docs/IDENTITY.md#two-factor-authentication-2fa).
 
 For the extended operational workspaces and acceptance procedures, see [Enterprise extensions](docs/EXTENSIONS.md).

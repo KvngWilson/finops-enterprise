@@ -29,18 +29,18 @@ For critical risk, verify Senior Reviewer followed by Compliance Reviewer. If te
 
 ## Scenario 3 — identity lifecycle
 
-| Action | Expected outcome |
-| --- | --- |
-| Session login and page refresh | Identity retained until expiry or revocation |
-| Session logout and old-cookie replay | Protected access denied |
-| JWT login and refresh | Short-lived access token and rotated refresh credential |
-| Expired access token | 401 |
-| Replay used refresh credential | Family revoked; further use denied |
-| Link Keycloak or Google to an authenticated account | Same internal ID and existing roles on subsequent sign-in |
-| Attempt unlinked provider login | Denied |
-| Suspend an active user | Existing credentials cannot continue accessing protected functionality |
-| Revoke a session | Revoked credential becomes unusable |
-| Attempt unauthorized role assignment | 403 |
+| Action                                              | Expected outcome                                                       |
+| --------------------------------------------------- | ---------------------------------------------------------------------- |
+| Session login and page refresh                      | Identity retained until expiry or revocation                           |
+| Session logout and old-cookie replay                | Protected access denied                                                |
+| JWT login and refresh                               | Short-lived access token and rotated refresh credential                |
+| Expired access token                                | 401                                                                    |
+| Replay used refresh credential                      | Family revoked; further use denied                                     |
+| Link Keycloak or Google to an authenticated account | Same internal ID and existing roles on subsequent sign-in              |
+| Attempt unlinked provider login                     | Denied                                                                 |
+| Suspend an active user                              | Existing credentials cannot continue accessing protected functionality |
+| Revoke a session                                    | Revoked credential becomes unusable                                    |
+| Attempt unauthorized role assignment                | 403                                                                    |
 
 ## Scenario 4 — audit and reliability
 

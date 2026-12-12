@@ -81,4 +81,4 @@ Append-only application behavior does not prevent privileged database tampering.
 
 The present local configuration lacks production TLS, authenticated MongoDB, external secret/key custody, independent audit retention and tenant segmentation. Staff visibility is bank-wide. Signing keys and session secrets persist in a private application collection. Distributed rate limiting, key rotation, backup/restore and a formal threat model remain production-hardening work. See [Roadmap](ROADMAP.md) and [Security reporting](../SECURITY.md).
 
-For application-level TOTP enrollment, challenges, recovery, deployment settings and test commands, see [Two-factor authentication](TWO_FACTOR_AUTH.md).
+For application-level TOTP enrollment, challenges, recovery, deployment settings and test commands, see [Two-factor authentication](IDENTITY.md#two-factor-authentication-2fa).

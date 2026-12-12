@@ -2,6 +2,8 @@
 
 [Return to README](../README.md)
 
+For disposable Kind tests and local gateway checks, see the [Kubernetes runbook](KUBERNETES.md). The Kind smoke script checks services directly. Run the gateway checks separately to verify browser routing.
+
 ## Verification strategy
 
 | Layer               | Tooling                                   | Scope                                                                          |
@@ -74,3 +76,23 @@ The MongoDB query-pagination integration test runs with `RUN_INTEGRATION=1`. It 
 ### Workspace visual checks
 
 The optional `npm run test:visual` suite is isolated from authenticated E2E testing. Generate and inspect candidate baselines before enabling it as a required check. See [UI workspaces and visual acceptance](UI_WORKSPACES.md) for baseline and local gallery instructions.
+
+## Extension acceptance
+
+1. Rebuild backend and frontend; retain data and the persistent MFA key.
+2. Run `docker compose exec -T -e RUN_INTEGRATION=1 backend node --test test/extensions.integration.test.js` against the development replica set. This test creates and drops only a random isolated database, never the deployment database.
+3. Run `docker compose exec -T -e RUN_INTEGRATION=1 backend npm test` and the normal frontend component, production build and full Playwright suites.
+4. Run `npm run test:visual -- --update-snapshots` from `frontend/` to generate candidate reference screenshots at desktop/mobile viewports. Review the new risk analytics, approval policy/SLA and financial cash-flow captures alongside the existing operations screens. No visual snapshot is preapproved; commit only inspected baselines. Run `npm run test:visual` again for regression verification.
+5. Run existing hosted and trusted self-hosted CI workflows. Review screenshot gallery and remove sensitive data before public distribution.
+
+## Kubernetes acceptance record
+
+Run the [disposable Kind test](KUBERNETES.md#disposable-validation) on an isolated runner. Save the workflow URL and commit. Repeat the following checks on a dedicated persistent Minikube profile with synthetic records.
+
+1. Record the current context and check that application workloads are ready and claims bound.
+2. Start local access. Verify the gateway health response, API JSON and UI HTML independently. A successful HTML response on the health route indicates incorrect routing.
+3. Sign in through the browser, follow a provider callback and verify that sign-out ends access. Check the reset mail viewer without retaining links.
+4. Using two funded synthetic accounts, record initial balances. Submit one permitted transfer and retry with the same idempotency key. Verify exactly one posting, correct balances and the expected approval history.
+5. Restart the local cluster, reconnect and confirm the records and MFA enrollment persist. Record failures with redacted request IDs.
+
+Use the [operations guide](OPERATIONS.md) for diagnosis. Mark blocked cases explicitly when a provider or test fixture is unavailable.
