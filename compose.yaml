@@ -4,7 +4,11 @@ services:
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     volumes: ["mongodb_data:/data/db"]
     healthcheck:
-      test: ["CMD-SHELL", "mongosh --quiet --eval 'try { if (db.hello().isWritablePrimary) quit(0); } catch(e) {} try { rs.initiate({_id:\"rs0\",members:[{_id:0,host:\"mongo:27017\"}]}); } catch(e) {} quit(1)'"]
+      test:
+        [
+          "CMD-SHELL",
+          'mongosh --quiet --eval ''try { if (db.hello().isWritablePrimary) quit(0); } catch(e) {} try { rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]}); } catch(e) {} quit(1)''',
+        ]
       interval: 5s
       timeout: 10s
       retries: 40
@@ -23,7 +27,13 @@ services:
       EXTERNAL_API_KEY: ${EXTERNAL_API_KEY:-}
     volumes: ["external_data:/data"]
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -53,14 +63,26 @@ services:
       external-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 5s
       timeout: 5s
       retries: 20
   frontend:
     build: ./frontend
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -112,7 +134,10 @@ services:
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?Set Keycloak client secret}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3128}
     ports: ["${KEYCLOAK_HTTP_PORT:-8081}:8080"]
-    volumes: ["./keycloak/finops-enterprise-realm.json:/opt/keycloak/data/import/finops-enterprise-realm.json:ro"]
+    volumes:
+      [
+        "./keycloak/finops-enterprise-realm.json:/opt/keycloak/data/import/finops-enterprise-realm.json:ro",
+      ]
     depends_on:
       keycloak-db:
         condition: service_healthy

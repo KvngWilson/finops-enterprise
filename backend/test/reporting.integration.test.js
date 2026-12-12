@@ -23,7 +23,7 @@ test(
     await new Promise((r) => app.once("listening", r));
     const base = `http://127.0.0.1:${app.address().port}/api`;
     const slow = http.createServer((req, res) => {
-      if (req.url === "/health") {
+      if (req.url === "/api/health") {
         setTimeout(() => {
           res.end('{"status":"available"}');
         }, 600).unref();
@@ -239,6 +239,14 @@ test(
       const completed = await processTransfer(t.transactionId);
       assert.equal(completed.status, "Completed");
       assert.equal(completed.externalStatus, "Completed");
+      const savedLog = await db.collection("integrationLogs").findOne({transactionUuid:t.transactionId, operation:"SubmitTransaction"});
+      const linked = await db.collection("transactions").findOne({_id:savedLog.transactionId});
+      assert.equal(linked.transactionId,t.transactionId);
+      assert.equal(savedLog.transactionId._bsontype,"ObjectId");
+      const savedConfig = await db.collection("integrationConfigurations").findOne({_id:"external"});
+      assert.equal(savedConfig.updatedBy._bsontype,"ObjectId");
+      const actor = await db.collection("integrationActors").findOne({_id:savedConfig.updatedBy});
+      assert.equal(actor.userId,savedConfig.updatedByUuid);
       const again = await processTransfer(t.transactionId);
       assert.equal(
         again.externalTransactionId,
@@ -246,7 +254,7 @@ test(
       );
       assert.equal(
         await db.collection("integrationLogs").countDocuments({
-          transactionId: t.transactionId,
+          transactionUuid: t.transactionId,
           operation: "SubmitTransaction",
         }),
         1,
@@ -277,7 +285,7 @@ test(
       assert.equal(
         await db
           .collection("integrationLogs")
-          .countDocuments({ transactionId: high.transactionId }),
+          .countDocuments({ transactionUuid: high.transactionId }),
         0,
       );
       const { record: usd } = await initiate(

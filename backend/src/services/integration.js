@@ -1,8 +1,9 @@
+import {actorRef,transactionRef} from "../repositories/integration-refs.js";
+import { integrationModels } from "../models/integration.js";
 import { randomUUID } from "node:crypto";
 import { db, transactions } from "../db.js";
 import { fail, fields, id } from "../domain.js";
 import { risk } from "../risk.js";
-const configs = db.collection("integrationConfigurations");
 export const logs = db.collection("integrationLogs");
 const defaults = () => ({
   serviceName: "Simulated Financial Service",
@@ -13,7 +14,7 @@ const defaults = () => ({
 });
 export async function configuration() {
   return (
-    (await configs.findOne({ _id: "external" }, { projection: { _id: 0 } })) ||
+    (await integrationModels().Configuration.findById("external", { _id: 0 }).lean()) ||
     defaults()
   );
 }
@@ -69,19 +70,19 @@ export function validateConfiguration(b) {
 }
 export async function saveConfiguration(b, user) {
   const settings = validateConfiguration(b);
-  await configs.updateOne(
+  await integrationModels().Configuration.updateOne(
     { _id: "external" },
     {
-      $set: { ...settings, updatedBy: user, updatedAt: new Date() },
+      $set: { ...settings, updatedBy: await actorRef(user), updatedByUuid: user, updatedAt: new Date() },
       $setOnInsert: { createdAt: new Date() },
     },
-    { upsert: true },
+    { upsert: true, runValidators: true },
   );
   return configuration();
 }
 export async function initializeIntegration() {
   await logs.createIndex({ transactionId: 1, createdAt: -1 });
-  await configs.updateOne(
+  await integrationModels().Configuration.updateOne(
     { _id: "external" },
     {
       $setOnInsert: {
@@ -91,7 +92,7 @@ export async function initializeIntegration() {
         updatedBy: null,
       },
     },
-    { upsert: true },
+    { upsert: true, runValidators: true },
   );
 }
 // Explicit allowlist: never retain raw provider bodies, secrets, account identifiers or arbitrary error text.
@@ -113,6 +114,7 @@ export async function externalRequest(
   tx,
   override,
 ) {
+  const accountId = operation === "VerifyAccount" ? body.accountId : null;
   const raw = override || (await configuration());
   const config = validateConfiguration(
     Object.fromEntries(Object.keys(defaults()).map((k) => [k, raw[k]])),
@@ -123,17 +125,12 @@ export async function externalRequest(
     operation,
     transactionId: tx || null,
     externalReference: null,
-    endpoint:
-      operation === "VerifyAccount"
-        ? "/accounts/:id"
-        : operation === "VerifyStatus"
-          ? "/transactions/:id"
-          : endpoint,
+    endpoint: operation === "VerifyStatus" ? "/api/transactions/:id" : endpoint,
     method,
     status: "Failed",
     httpStatus: null,
     responseTime: 0,
-    requestData: body
+    requestData: body && !accountId
       ? { currency: body.currency, amountMinor: body.amountMinor }
       : {},
     responseData: {},
@@ -149,7 +146,7 @@ export async function externalRequest(
         ? { Authorization: `Bearer ${process.env.EXTERNAL_API_KEY}` }
         : {}),
     };
-    if (body) headers["Idempotency-Key"] = body.transactionId;
+    if (body?.transactionId) headers["Idempotency-Key"] = body.transactionId;
     const res = await fetch(config.baseUrl + endpoint, {
       method,
       headers,
@@ -174,7 +171,7 @@ export async function externalRequest(
       log.externalReference = data.externalReference;
     } else if (
       operation === "VerifyAccount" &&
-      (data.verified !== true || data.accountId !== endpoint.split("/").at(-1))
+      (data.verified !== true || data.accountId !== accountId)
     )
       throw Error("Account not verified");
     else if (operation === "TestConnection" && data.status !== "available")
@@ -192,7 +189,8 @@ export async function externalRequest(
           : "External connection failed";
   } finally {
     log.responseTime = Date.now() - start;
-    await logs.insertOne(log);
+    await integrationModels().Log.create({ ...log, transactionUuid: tx || null,
+      transactionId: tx ? await transactionRef(tx) : null });
   }
   return {
     ok: log.status === "Success",
@@ -246,17 +244,17 @@ export async function dispatchExternal(t) {
     );
     const a = await externalRequest(
       "VerifyAccount",
-      "/accounts/" + t.sourceAccountId,
-      "GET",
-      undefined,
+      "/api/accounts/verify",
+      "POST",
+      { accountId: t.sourceAccountId },
       t.transactionId,
     );
     const b = a.ok
       ? await externalRequest(
           "VerifyAccount",
-          "/accounts/" + t.destinationAccountId,
-          "GET",
-          undefined,
+          "/api/accounts/verify",
+          "POST",
+          { accountId: t.destinationAccountId },
           t.transactionId,
         )
       : a;
@@ -272,7 +270,7 @@ export async function dispatchExternal(t) {
     const r = b.ok
       ? await externalRequest(
           "SubmitTransaction",
-          "/transactions",
+          "/api/transactions",
           "POST",
           body,
           t.transactionId,
@@ -310,7 +308,7 @@ export async function verifyStatus(transactionId) {
   await risk.requireApproval(t);
   const r = await externalRequest(
     "VerifyStatus",
-    "/transactions/" + transactionId,
+    "/api/transactions/" + transactionId,
     "GET",
     undefined,
     transactionId,

@@ -1,3 +1,4 @@
+import { publicLog } from "../repositories/integration-refs.js";
 import {
   configuration,
   saveConfiguration,
@@ -52,7 +53,7 @@ export function mountIntegrations(r) {
             ? "Available (last check)"
             : "Unavailable (last check)"
           : "Not tested",
-      recent,
+      recent: recent.map(publicLog),
     });
   });
   r.get("/integrations/configuration", async (req, res) =>
@@ -78,7 +79,7 @@ export function mountIntegrations(r) {
       (
         await externalRequest(
           "TestConnection",
-          "/health",
+          "/api/health",
           "GET",
           undefined,
           undefined,
@@ -90,8 +91,11 @@ export function mountIntegrations(r) {
   r.post("/integrations/verify-account/:id", async (req, res) =>
     send(
       res,
-      (await externalRequest("VerifyAccount", "/accounts/" + id(req.params.id)))
-        .log,
+      (
+        await externalRequest("VerifyAccount", "/api/accounts/verify", "POST", {
+          accountId: id(req.params.id),
+        })
+      ).log,
     ),
   );
   r.post("/integrations/verify-status/:id", async (req, res) =>
@@ -119,6 +123,7 @@ export function mountIntegrations(r) {
       f.$or = [
         "integrationId",
         "transactionId",
+        "transactionUuid",
         "externalReference",
         "operation",
       ].map((k) => ({ [k]: re }));
@@ -144,7 +149,7 @@ export function mountIntegrations(r) {
         .toArray(),
     ]);
     res.json({
-      data,
+      data: data.map(publicLog),
       pagination: {
         page,
         pageSize,
@@ -159,6 +164,6 @@ export function mountIntegrations(r) {
       { projection: { _id: 0 } },
     );
     if (!row) fail(404, "NOT_FOUND", "Integration not found");
-    send(res, row);
+    send(res, publicLog(row));
   });
 }

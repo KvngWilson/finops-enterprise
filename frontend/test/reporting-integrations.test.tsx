@@ -6,7 +6,10 @@ import {
   cleanup,
   waitFor,
 } from "@testing-library/react";
-import { Filters, ReportingIntegrationWorkspace } from "../app/reporting-integrations";
+import {
+  Filters,
+  ReportingIntegrationWorkspace,
+} from "../app/reporting-integrations";
 import { ReportChart } from "../app/charts";
 import type { Identity } from "../app/auth/client";
 const customer: Identity = {
@@ -72,7 +75,9 @@ describe("Reporting and integration frontend", () => {
         onNavigate={vi.fn()}
       />,
     );
-    await screen.findByRole("heading", { name: "Monthly transaction volume (count)" });
+    await screen.findByRole("heading", {
+      name: "Monthly transaction volume (count)",
+    });
     const dropdown = screen.getByRole("combobox", { name: /^Currency$/ });
     fireEvent.change(dropdown, { target: { value: "CAD" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
@@ -95,7 +100,9 @@ describe("Reporting and integration frontend", () => {
     const { rerender } = render(
       <ReportChart title="Activity" values={{ "2026-01": 3 }} />,
     );
-    expect(screen.getByText("3")).toBeTruthy();
+    screen.getByText("View chart values").click();
+    expect(screen.getByRole("cell", { name: "3" })).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "2026-01" })).toBeTruthy();
     rerender(<ReportChart title="Activity" values={{}} />);
     expect(screen.getByText("No matching data.")).toBeTruthy();
   });
