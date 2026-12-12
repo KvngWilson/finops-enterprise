@@ -76,3 +76,7 @@ Customer scope is derived from the authenticated account owner; explicit mismatc
 ## Verification and deployment
 
 See [Testing](TESTING.md) and [Deployment](DEPLOYMENT.md) for regression commands, runner configuration and operational requirements. The external service is a simulator, not a real settlement provider.
+
+## Cash flow calculation
+
+Financial cash flow includes only completed records from the report's existing filter and ownership scope, grouped by UTC processing month (creation month fallback for legacy records without a processing timestamp). Each currency is independent. Internal transfers contribute both sides when both accounts are in scope, so net flow is zero for those movements. CSV and PDF retain their existing contracts and branding.

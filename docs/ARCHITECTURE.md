@@ -8,16 +8,16 @@ FinOps Enterprise models the internal operations of a single financial instituti
 
 ## Runtime components
 
-| Component     | Responsibility                                            | Connectivity                           |
-| ------------- | --------------------------------------------------------- | -------------------------------------- |
-| NGINX         | Single application entry point, route `/api/` separately  | Host 3128 → container 80               |
-| Next.js       | Interactive portal and authenticated navigation           | Internal 8080                          |
-| Express       | Request validation, access policy, business operations    | Internal 3000                          |
-| MongoDB       | Financial and identity records, transactional persistence | Internal 27017, replica set `rs0`      |
-| Migration job | Initialize business data from fixtures                    | One-shot job after MongoDB readiness   |
-| Keycloak      | OIDC authentication and account federation                | Host 8081 → container 8080             |
-| PostgreSQL    | Keycloak persistence                                      | Internal 5432                          |
-| Mailpit       | Optional local email inspection                           | Host loopback 8025, SMTP internal 1025 |
+| Component     | Responsibility                                            | Connectivity                                              |
+| ------------- | --------------------------------------------------------- | --------------------------------------------------------- |
+| NGINX         | Single application entry point, route `/api/` separately  | Compose 3128 → 80, local K8s 3128 → Service 80 → pod 8080 |
+| Next.js       | Interactive portal and authenticated navigation           | Internal 8080                                             |
+| Express       | Request validation, access policy, business operations    | Internal 3000                                             |
+| MongoDB       | Financial and identity records, transactional persistence | Internal 27017, replica set `rs0`                         |
+| Migration job | Initialize business data from fixtures                    | One-shot job after MongoDB readiness                      |
+| Keycloak      | OIDC authentication and account federation                | Host 8081 → container 8080                                |
+| PostgreSQL    | Keycloak persistence                                      | Internal 5432                                             |
+| Mailpit       | Optional local email inspection                           | Host 9000 → UI 8025, SMTP internal 1025                   |
 
 ## Code organization
 
@@ -105,5 +105,42 @@ The existing authenticated portal is reused through a Next.js catch-all route. C
 - Core screens have a shared shell, structured details and responsive forms; they are not pixel-identical to the design references. Some features remain grouped in workspaces; dedicated routes for all tabs, a full policy wizard, arbitrary policy CRUD, exact mockup charts, per-field server error mapping and complete visual regression baselines remain future work.
 - Authentication, MFA, integration and reporting remain separate concerns. Visual and accessibility conformity require browser verification.
 
-
 Operational tables and field rendering live in `frontend/app/operations/RecordsTable.tsx`; money formatting and entity metadata live in `operations/model.ts`. `page.tsx` composes the authentication boundary and `Portal.tsx`. Security administration routes are isolated in `security/admin-routes.js`; risk and approval read queries are isolated in `services/risk-queries.js`. The transactional command service retains its transaction boundaries.
+
+## Approval, evidence and risk rules
+
+- Approval policy edits create new versions, rather than rewriting historical workflows. Policy metadata and total deadlines are configurable; routing, required distinct reviewer roles, stages, and approval eligibility retain their existing mandatory invariants. Deadlines are advisory operational SLAs; expiry does not approve a transaction, auto-reassign a reviewer, or process money. Old workflows without a due date are not classified as overdue.
+- Supporting evidence is intentionally restricted to staff-only, post-creation, immutable UTF-8 text. Metadata and SHA-256 are persisted with the evidence. The feature does not provide arbitrary PDF/image/Office uploads, customer uploads, pre-submission evidence staging, deletion, malware scanning, object storage, retention enforcement, or encryption at rest beyond the database deployment's existing controls. Use synthetic evidence in portfolio deployments. General file management requires a separate storage and scanning design.
+- Staff preview is advisory and may become stale immediately. Customer preview is denied to prevent inference of another account's risk inputs. Transfer initiation always recalculates risk and persists the actual assessment under its existing transaction.
+- Risk alert acknowledgement is separate from risk/approval records. The recent alert list is not a full historical alert search, escalation service, or external notification queue.
+
+## Local Kubernetes topology
+
+The diagram assumes the gateway in the local overlay. The browser and identity provider must agree on the exact callback origin. Use `http://localhost:3128` throughout the session.
+
+```mermaid
+flowchart TD
+    Browser -->|3128| Gateway["nginx-gateway · 80 → 8080"]
+    Gateway -->|UI and assets| UI["client · 80 → 8080"]
+    Gateway -->|/api and subpaths| API["server · 3000"]
+    API --> Mongo[("mongo-0 · rs0")]
+    API --> External["external-service · 4000"]
+    API -->|SMTP 1025| Mail[Mailpit]
+    API -->|8080| Login[Keycloak]
+    Login --> DB[(PostgreSQL)]
+    Browser -->|8081| Login
+    Browser -->|9000| Mail
+```
+
+The local access script forwards loopback ports. When the gateway Service is absent it uses a host Node.js proxy for the UI and API. An existing but unhealthy gateway needs repair before access can succeed.
+
+### Deployment boundaries
+
+| Environment                      | Browser routing                            | State and identity                                                   |
+| -------------------------------- | ------------------------------------------ | -------------------------------------------------------------------- |
+| Docker Compose                   | Host 3128 to NGINX                         | Compose volumes and development Keycloak                             |
+| Local Kubernetes                 | Port forwards and local gateway            | Persistent claims, single-member MongoDB and development Keycloak    |
+| Disposable Kind test             | In-cluster smoke checks                    | Temporary credentials and synthetic ledger records                   |
+| Staging and production templates | TLS Ingress with separate UI and API paths | External database, identity, SMTP and integration endpoints required |
+
+The local replica set supports transactions. Losing its sole member interrupts database operations. The two application replicas cannot compensate for that outage. See [Kubernetes setup](KUBERNETES.md) and [testing](TESTING.md).

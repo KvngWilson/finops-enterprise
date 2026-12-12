@@ -1,6 +1,6 @@
 # UI workspaces and visual acceptance
 
-The workspace UI follows the navy, blue, gold and light-canvas visual language of the FinOps reference designs. It is a functional interpretation using existing API contracts, not a pixel-identical reproduction. No reference images or academic naming are shipped in the application.
+The workspace UI follows the navy, blue, gold and light-canvas visual language of the FinOps reference designs. It is a functional interpretation using existing API contracts, not a pixel-identical reproduction.
 
 ## Workspace behavior
 
@@ -14,16 +14,16 @@ The workspace UI follows the navy, blue, gold and light-canvas visual language o
 
 The following features require additional domain/API work or richer presentation and are not implemented by this UX series:
 
-| Feature | Remaining work |
-| --- | --- |
-| Client profiles | Additional legal/business metadata, multiple contacts, compliance evidence, documents and activity feeds. |
-| Account management | Account edit commands, configurable account settings, documents, and accurate historical balance analytics. |
-| Transfers | Server-authorized advisory risk preview, secure document upload/storage, document authorization and scanning, full audit timeline. |
-| Dashboard and risk | Combined volume/risk trends, heatmaps, risk alerts, historical analytics, richer dedicated views and drill-downs. |
+| Feature             | Remaining work                                                                                                                                              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Client profiles     | Additional legal/business metadata, multiple contacts, compliance evidence, documents and activity feeds.                                                   |
+| Account management  | Account edit commands, configurable account settings, documents, and accurate historical balance analytics.                                                 |
+| Transfers           | Server-authorized advisory risk preview, secure document upload/storage, document authorization and scanning, full audit timeline.                          |
+| Dashboard and risk  | Combined volume/risk trends, heatmaps, risk alerts, historical analytics, richer dedicated views and drill-downs.                                           |
 | Approval management | Versioned approval-policy and workflow writes, assignments, conditions, notification and SLA controls. Existing fixed stage contracts must not be bypassed. |
-| Identity and access | Dedicated per-user sessions/provider/audit tabs and configurable authentication/access policies; current security workspace retains supported operations. |
-| Reporting | Cash-flow-specific series and other report-specific analytics beyond existing counts/distributions. |
-| Visual acceptance | Full reference-screen comparison, approved screenshot baselines, accessibility audit and responsive verification on target devices. |
+| Identity and access | Dedicated per-user sessions/provider/audit tabs and configurable authentication/access policies; current security workspace retains supported operations.   |
+| Reporting           | Cash-flow-specific series and other report-specific analytics beyond existing counts/distributions.                                                         |
+| Visual acceptance   | Full reference-screen comparison, approved screenshot baselines, accessibility audit and responsive verification on target devices.                         |
 
 Do not display editable fields for unsupported APIs. For future workflow configuration, retain minimum review stages, distinct reviewers, authorization, auditing and transaction safety. Introduce backend features with their own integration tests before adding interactive controls.
 
