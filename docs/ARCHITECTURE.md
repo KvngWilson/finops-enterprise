@@ -40,7 +40,7 @@ FinOps Enterprise models the internal operations of a single financial instituti
 ## Transfer lifecycle
 
 ```mermaid
-flowchart TD
+flowchart LR
     A[Authorized transfer request] --> B[Validate and identify request]
     B --> C[Persist pending transfer and risk evidence]
     C --> D{Review required?}
@@ -119,7 +119,7 @@ Operational tables and field rendering live in `frontend/app/operations/RecordsT
 The diagram assumes the gateway in the local overlay. The browser and identity provider must agree on the exact callback origin. Use `http://localhost:3128` throughout the session.
 
 ```mermaid
-flowchart TD
+flowchart LR
     Browser -->|3128| Gateway["nginx-gateway · 80 → 8080"]
     Gateway -->|UI and assets| UI["client · 80 → 8080"]
     Gateway -->|/api and subpaths| API["server · 3000"]

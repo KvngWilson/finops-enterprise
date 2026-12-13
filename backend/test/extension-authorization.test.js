@@ -5,7 +5,7 @@ import { editablePermission, rolePermissions } from "../src/security/policy.js";
 
 const registry = { userId: "user", provider: "local", createdAt: new Date(), authVersion: "v1" };
 async function authorize(role, path, method, permissions = rolePermissions[role], csrf = true) {
-  const user = { _id: "user", roles: [role], customerId: role === "Customer" ? "client" : undefined, authVersion: "v1" };
+  const user = { userId: "user", roles: [role], customerId: role === "Customer" ? "client" : undefined, authVersion: "v1" };
   const auth = createAuthorization({
     sessions: { findOne: async () => registry, updateOne: async () => {} },
     accounts: { find: () => ({ toArray: async () => [] }) },

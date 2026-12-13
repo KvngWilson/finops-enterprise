@@ -6,6 +6,7 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { randomUUID } = require("node:crypto");
 const net = require("node:net");
+
 test("simulator validates accounts, deduplicates transactions and persists status across restart", async () => {
   const dir = mkdtempSync(join(tmpdir(), "finops-sim-"));
   const socket = net.createServer();
@@ -26,7 +27,7 @@ test("simulator validates accounts, deduplicates transactions and persists statu
     });
     for (let i = 0; i < 100; i++) {
       try {
-        if ((await fetch(base + "/health")).ok) return;
+        if ((await fetch(base + "/api/health")).ok) return;
       } catch {}
       await new Promise((r) => setTimeout(r, 30));
     }
@@ -48,22 +49,15 @@ test("simulator validates accounts, deduplicates transactions and persists statu
     const transactionId = randomUUID(),
       sourceAccountId = randomUUID(),
       destinationAccountId = randomUUID();
-    assert.equal(
-      (await fetch(base + "/accounts/" + sourceAccountId)).status,
-      401,
-    );
-    assert.equal(
-      (await fetch(base + "/accounts/bad", { headers })).status,
-      400,
-    );
-    assert.equal(
-      (
-        await (
-          await fetch(base + "/accounts/" + sourceAccountId, { headers })
-        ).json()
-      ).verified,
-      true,
-    );
+    const verify = (accountId, requestHeaders = headers) =>
+      fetch(base + "/api/accounts/verify", {
+        method: "POST",
+        headers: requestHeaders,
+        body: JSON.stringify({ accountId }),
+      });
+    assert.equal((await verify(sourceAccountId, {})).status, 401);
+    assert.equal((await verify("bad")).status, 400);
+    assert.equal((await (await verify(sourceAccountId)).json()).verified, true);
     const body = {
       transactionId,
       sourceAccountId,
@@ -72,7 +66,7 @@ test("simulator validates accounts, deduplicates transactions and persists statu
       currency: "CAD",
     };
     const submit = (b = body) =>
-      fetch(base + "/transactions", {
+      fetch(base + "/api/transactions", {
         method: "POST",
         headers: { ...headers, "Idempotency-Key": transactionId },
         body: JSON.stringify(b),
@@ -88,7 +82,7 @@ test("simulator validates accounts, deduplicates transactions and persists statu
     await start();
     assert.deepEqual(
       await (
-        await fetch(base + "/transactions/" + transactionId, { headers })
+        await fetch(base + "/api/transactions/" + transactionId, { headers })
       ).json(),
       result,
     );

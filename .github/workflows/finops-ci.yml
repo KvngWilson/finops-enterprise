@@ -29,22 +29,22 @@ jobs:
     environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.runner == 'self-hosted' && 'self-hosted-ci' || 'ci' }}
     timeout-minutes: 40
     env:
-      NEXT_TELEMETRY_DISABLED: '1'
-      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: "1"
+      CI: "true"
       COMPOSE_PROJECT_NAME: finops-ci-${{ github.run_id }}-${{ github.run_attempt }}
-      FINOPS_HTTP_PORT: '3129'
-      KEYCLOAK_HTTP_PORT: '8082'
+      FINOPS_HTTP_PORT: "3129"
+      KEYCLOAK_HTTP_PORT: "8082"
       PUBLIC_ORIGIN: http://localhost:3129
       E2E_BASE_URL: http://localhost:3129
       KEYCLOAK_PUBLIC_URL: http://localhost:8082
       BOOTSTRAP_ADMIN_EMAIL: admin@finops.example
       E2E_ADMIN_EMAIL: admin@finops.example
       KEYCLOAK_ADMIN: admin
-      GOOGLE_CLIENT_ID: ''
-      GOOGLE_CLIENT_SECRET: ''
-      SMTP_URL: ''
-      SMTP_FROM: ''
-      EXTERNAL_API_KEY: ''
+      GOOGLE_CLIENT_ID: ""
+      GOOGLE_CLIENT_SECRET: ""
+      SMTP_URL: ""
+      SMTP_FROM: ""
+      EXTERNAL_API_KEY: ""
       EXTERNAL_SERVICE_ALLOWED_ORIGINS: http://external-service:4000
       CAPTURE_SCREENSHOTS: ${{ inputs.capture_gallery && '1' || '0' }}
       PLAYWRIGHT_HTML_OPEN: never
@@ -54,7 +54,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Generate disposable credentials and validate configuration
@@ -71,12 +71,16 @@ jobs:
           docker compose version
           docker compose config --quiet
           node -e 'for(const f of process.argv.slice(1)) JSON.parse(require("node:fs").readFileSync(f,"utf8"))' keycloak/finops-enterprise-realm.json postman/FinOps-Enterprise.postman_collection.json
+      - name: Install simulator dependencies
+        run: npm ci --prefix external-service
       - name: Frontend static and component checks
         working-directory: frontend
         run: |
           npm ci
           npm run typecheck
-          npm test
+          mkdir -p ../ci-artifacts
+          set -o pipefail
+          npm test 2>&1 | tee ../ci-artifacts/frontend.txt
       - name: Dependency advisory checks
         if: github.event_name == 'workflow_dispatch' && inputs.dependency_audit
         run: |
@@ -101,16 +105,18 @@ jobs:
           docker compose exec -T backend sh -c 'find src test -name "*.js" -type f -exec node --check {} \;'
           docker compose exec -T -e RUN_INTEGRATION=1 -e NODE_DISABLE_COLORS=1 backend npm test | tee ci-artifacts/backend.txt
           grep -Eq '^# skipped 0[[:space:]]*$' ci-artifacts/backend.txt
-          node --test external-service/server.test.js | tee ci-artifacts/simulator.txt
+          node --test external-service/*.test.js | tee ci-artifacts/simulator.txt
       - name: Install Chromium and run browser regression
         working-directory: frontend
         run: |
           npx playwright install --with-deps chromium
-          npm run test:e2e -- --reporter=list,html --trace=retain-on-failure
+          set -o pipefail
+          npm run test:e2e -- --reporter=list,html --trace=retain-on-failure 2>&1 | tee ../ci-artifacts/browser.txt
       - name: Capture service status
         if: always()
         run: |
           mkdir -p ci-artifacts
+          printf "%s\n%s/%s/actions/runs/%s\n" "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > ci-artifacts/run.txt
           docker compose ps -a > ci-artifacts/compose-status.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()

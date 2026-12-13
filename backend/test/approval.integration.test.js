@@ -16,12 +16,12 @@ test(
     try {
       await db.collection("users").insertMany([
         {
-          _id: "ACTOR-OLIVIA-CHEN",
+          userId: "ACTOR-OLIVIA-CHEN",
           status: "Active",
           roles: ["Operations Reviewer"],
         },
         {
-          _id: "ACTOR-DANIEL-BROOKS",
+          userId: "ACTOR-DANIEL-BROOKS",
           status: "Active",
           roles: ["Senior Reviewer"],
         },

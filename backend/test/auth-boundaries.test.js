@@ -11,7 +11,7 @@ const now = () => new Date();
 const date = (ms) => new Date(Date.now() + ms);
 const noop = async () => {};
 const event = async () => {};
-const fixture = () => ({ _id: "user", roles: ["Customer"], customerId: "owner", authVersion: "v1", mfa: {} });
+const fixture = () => ({ userId: "user", roles: ["Customer"], customerId: "owner", authVersion: "v1", mfa: {} });
 const req = (headers = {}, method = "GET", path = "/me") => ({
   get: (name) => headers[name.toLowerCase()], method, path, sessionID: "session",
   session: { userId: "user", csrf: "csrf" }, cookies: {},
@@ -23,7 +23,7 @@ function authFor(user, registry, extra = {}) {
     event, now, date, ...extra });
 }
 test("session authorization preserves MFA revision and CSRF enforcement", async () => {
-  const u = fixture(), row = { userId: u._id, authVersion: "v1", mfaVerified: true, provider: "local", createdAt: now() };
+  const u = fixture(), row = { userId: u.userId, authVersion: "v1", mfaVerified: true, provider: "local", createdAt: now() };
   let count = 0;
   const next = () => count++;
   await authFor(u, row).auth(req(), {}, next);
@@ -41,7 +41,7 @@ test("issuance rejects incomplete MFA before touching persistence; JWT remains v
     users: { updateOne: async () => calls.push("user") },
     families: { insertOne: async (row) => calls.push(row) },
     refresh: { insertOne: async (row) => calls.push(row) },
-    now, date, cookie: () => ({ httpOnly: true }), safeUser: async () => ({ id: u._id }), event,
+    now, date, cookie: () => ({ httpOnly: true }), safeUser: async () => ({ id: u.userId }), event,
   });
   const request = { ...req(), session: {} };
   await assert.rejects(lifecycle.loginSession(request, u, "local", {}), { code: "MFA_REQUIRED" });
@@ -57,7 +57,7 @@ test("issuance rejects incomplete MFA before touching persistence; JWT remains v
   assert.equal(refresh.family, family._id);
   const { payload } = await jwtVerify(result.accessToken, keys.publicKey, { issuer: "finops", audience: "finops-api" });
   assert.equal(payload.sid, family._id);
-  assert.equal(payload.sub, u._id);
+  assert.equal(payload.sub, u.userId);
   let passed = false;
   await authFor(u, family, { getPublicKey: () => keys.publicKey }).auth(req({ authorization: "Bearer " + result.accessToken }), {}, () => { passed = true; });
   assert.ok(passed);

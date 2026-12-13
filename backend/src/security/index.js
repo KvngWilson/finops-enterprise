@@ -1,3 +1,4 @@
+import { newUserIdentity, prepareUsers } from "../models/user-identity.js";
 import express from "express";
 import session from "express-session";
 import MongoStore from "connect-mongo";
@@ -58,7 +59,7 @@ const email = (v) => {
     fail(400, "VALIDATION", "Invalid email");
   return e;
 };
-const active = async (id) => users.findOne({ _id: id, status: "Active" });
+const active = async (id) => users.findOne({ userId: id, status: "Active" });
 const permissions = async (u) => [
   ...new Set(
     (await roles.find({ _id: { $in: u.roles } }).toArray()).flatMap(
@@ -67,15 +68,15 @@ const permissions = async (u) => [
   ),
 ];
 async function safeUser(u) {
-  const { passwordHash, mfa, authVersion: _version, ...rest } = u;
+  const { _id, passwordHash, mfa, authVersion: _version, ...rest } = u;
   return {
     ...rest,
     mfaEnabled: !!mfa,
-    id: u._id,
+    id: u.userId,
     permissions: await permissions(u),
     linkedProviders: (
       await identities
-        .find({ userId: u._id }, { projection: { provider: 1, _id: 0 } })
+        .find({ userId: u.userId }, { projection: { provider: 1, _id: 0 } })
         .toArray()
     )
       .map((i) => i.provider)
@@ -86,7 +87,7 @@ export async function event(req, eventType, result = "Success", metadata = {}) {
   await audit.insertOne({
     _id: randomUUID(),
     eventType,
-    actorUserId: req.user?._id ?? null,
+    actorUserId: req.user?.userId ?? null,
     provider: req.authMethod ?? null,
     result,
     timestamp: now(),
@@ -144,6 +145,7 @@ async function credentials(req, provider) {
   return u;
 }
 export async function initializeSecurity() {
+  await prepareUsers(users);
   if (
     process.env.MFA_ENCRYPTION_KEY ||
     (await users.findOne(
@@ -226,7 +228,7 @@ export async function initializeSecurity() {
         { email: e },
         {
           $setOnInsert: {
-            _id: randomUUID(),
+            ...newUserIdentity(),
             email: e,
             firstName: "System",
             lastName: "Administrator",
@@ -330,7 +332,7 @@ export function mountSecurity(app) {
   );
   r.patch("/me", auth, async (req, res) => {
     await users.updateOne(
-      { _id: req.user._id },
+      { userId: req.user.userId },
       {
         $set: {
           firstName: requireText(req.body.firstName),
@@ -339,14 +341,14 @@ export function mountSecurity(app) {
         },
       },
     );
-    res.json({ user: await safeUser(await active(req.user._id)) });
+    res.json({ user: await safeUser(await active(req.user.userId)) });
   });
   r.get("/sessions", auth, async (req, res) =>
     res.json({
       data: [
         ...(await sessions
           .find({
-            userId: req.user._id,
+            userId: req.user.userId,
             revoked: false,
             expiresAt: { $gt: now() },
             lastActivity: { $gt: date(-1800000) },
@@ -355,7 +357,7 @@ export function mountSecurity(app) {
         ...(
           await families
             .find({
-              userId: req.user._id,
+              userId: req.user.userId,
               revoked: false,
               expiresAt: { $gt: now() },
             })
@@ -369,7 +371,7 @@ export function mountSecurity(app) {
     for (const c of [sessions, families])
       matched += (
         await c.updateOne(
-          { _id: req.params.id, userId: req.user._id },
+          { _id: req.params.id, userId: req.user.userId },
           { $set: { revoked: true } },
         )
       ).matchedCount;
@@ -382,7 +384,7 @@ export function mountSecurity(app) {
   r.get("/history", auth, async (req, res) =>
     res.json({
       data: await audit
-        .find({ actorUserId: req.user._id })
+        .find({ actorUserId: req.user.userId })
         .sort({ timestamp: -1 })
         .limit(100)
         .toArray(),

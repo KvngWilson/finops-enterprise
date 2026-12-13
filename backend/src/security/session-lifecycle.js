@@ -50,11 +50,11 @@ export function createSessionLifecycle({
         { $set: { revoked: true } },
       );
     await regen(req);
-    req.session.userId = u._id;
+    req.session.userId = u.userId;
     req.session.csrf = secret();
     await sessions.insertOne({
       _id: digest(req.sessionID),
-      userId: u._id,
+      userId: u.userId,
       provider,
       authVersion: authVersion(u),
       mfaVerified,
@@ -73,7 +73,7 @@ export function createSessionLifecycle({
     req.authMethod = provider;
     u.lastLoginAt = now();
     await users.updateOne(
-      { _id: u._id },
+      { userId: u.userId },
       { $set: { lastLoginAt: u.lastLoginAt } },
     );
     await event(req, "AUTH_LOGIN_SUCCESS");
@@ -83,7 +83,7 @@ export function createSessionLifecycle({
       .setProtectedHeader({ alg: "RS256" })
       .setIssuer("finops")
       .setAudience("finops-api")
-      .setSubject(u._id)
+      .setSubject(u.userId)
       .setIssuedAt()
       .setExpirationTime("15m")
       .sign(getPrivateKey());
@@ -98,7 +98,7 @@ export function createSessionLifecycle({
   }
   async function revokeUser(id, rotate = true) {
     if (rotate)
-      await users.updateOne({ _id: id }, { $set: { authVersion: randomUUID() } });
+      await users.updateOne({ userId: id }, { $set: { authVersion: randomUUID() } });
     await Promise.all([
       mfaChallenges.deleteMany({ userId: id }),
       mfaEnrollments.deleteOne({ _id: id }),
@@ -123,7 +123,7 @@ export function createSessionLifecycle({
     }
     await families.insertOne({
       _id: sid,
-      userId: u._id,
+      userId: u.userId,
       authVersion: authVersion(u),
       mfaVerified,
       expiresAt,
@@ -132,7 +132,7 @@ export function createSessionLifecycle({
       lastActivity: now(),
       device: req.get("user-agent") || "",
     });
-    const t = await issueRefresh(u._id, sid, expiresAt);
+    const t = await issueRefresh(u.userId, sid, expiresAt);
     await logged(req, u, "jwt");
     res.cookie("finops.refresh", t, cookie()).json({
       accessToken: await access(u, sid),

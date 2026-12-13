@@ -6,7 +6,7 @@ export function createWorkflowActors({
   async function actor(actorId, requiredRole) {
     const u = await db
       .collection("users")
-      .findOne({ _id: actorId, status: "Active" });
+      .findOne({ userId: actorId, status: "Active" });
     const map = {
       "System Administrator": "PolicyAdministrator",
       "Operations Reviewer": "OperationsReviewer",

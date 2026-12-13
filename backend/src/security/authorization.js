@@ -151,7 +151,7 @@ export function createAuthorization({
         return res.json({
           data: [
             {
-              actorId: req.user._id,
+              actorId: req.user.userId,
               name: req.user.firstName + " " + req.user.lastName,
               role: req.user.roles[0],
             },
@@ -219,7 +219,7 @@ export function createAuthorization({
           : method === "POST"
             ? "risk.policies.create"
             : "risk.policies.update";
-        req.body = { ...req.body, actorId: req.user._id };
+        req.body = { ...req.body, actorId: req.user.userId };
       } else if (
         /^\/approval-workflows\/[^/]+\/(decisions|escalate)$/.test(path) &&
         method === "POST"
@@ -235,7 +235,7 @@ export function createAuthorization({
             ? await db.collection("approval_decisions").findOne({
                 workflowId: w.workflowId,
                 idempotencyKey: key,
-                actorId: req.user._id,
+                actorId: req.user.userId,
               })
             : null;
         const stageNo = previous?.stageNumber ?? w.currentStage;
@@ -253,7 +253,7 @@ export function createAuthorization({
           !req.user.roles.some((r) => reviewerRoles[r] === stage?.requiredRole)
         )
           return deny(req);
-        req.body = { ...req.body, actorId: req.user._id };
+        req.body = { ...req.body, actorId: req.user.userId };
         return next();
       } else if (read && /^\/(clients|accounts|transactions)(?:\/|$)/.test(path))
         permission = path.split("/")[1] + ".read";

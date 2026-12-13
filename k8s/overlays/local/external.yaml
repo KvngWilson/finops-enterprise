@@ -29,7 +29,7 @@ spec:
           mountPath: /data
         readinessProbe:
           httpGet:
-            path: /health
+            path: /api/health
             port: 4000
         securityContext:
           runAsNonRoot: true

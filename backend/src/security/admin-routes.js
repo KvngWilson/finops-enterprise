@@ -1,3 +1,4 @@
+import { newUserIdentity } from "../models/user-identity.js";
 import {mfaPolicyUpdate} from "./mfa-policy.js";
 import express from "express";
 import nodemailer from "nodemailer";
@@ -59,7 +60,7 @@ export function mountAdmin(
   r.use("/permissions", need("permissions.read"));
   r.use("/security", need("audit.read"));
   const getUser = async (id) => {
-    const u = await users.findOne({ _id: id });
+    const u = await users.findOne({ userId: id });
     if (!u) fail(404, "NOT_FOUND", "User not found");
     return u;
   };
@@ -87,7 +88,7 @@ export function mountAdmin(
     const b = req.body,
       assigned = await validRoles(b.roles);
     const u = {
-      _id: randomUUID(),
+      ...newUserIdentity(),
       email: email(b.email),
       firstName: requireText(b.firstName),
       lastName: requireText(b.lastName),
@@ -109,7 +110,7 @@ export function mountAdmin(
       invitationToken = secret();
       await resets.insertOne({
         _id: digest(invitationToken),
-        userId: u._id,
+        userId: u.userId,
         kind: "invite",
         expiresAt: date(86400000),
       });
@@ -127,18 +128,18 @@ export function mountAdmin(
           });
         } catch {
           await event(req, "AUTH_INVITATION_DELIVERY_FAILURE", "Failure", {
-            userId: u._id,
+            userId: u.userId,
           });
         }
       }
     }
-    await event(req, "AUTH_USER_CREATED", "Success", { userId: u._id });
+    await event(req, "AUTH_USER_CREATED", "Success", { userId: u.userId });
     res.status(201).json({ data: await safeUser(u), invitationToken });
   });
   r.patch("/users/:id", async (req, res) => {
     const u = await getUser(req.params.id);
     await users.updateOne(
-      { _id: u._id },
+      { userId: u.userId },
       {
         $set: {
           firstName: requireText(req.body.firstName),
@@ -150,51 +151,51 @@ export function mountAdmin(
         },
       },
     );
-    await event(req, "AUTH_USER_UPDATED", "Success", { userId: u._id });
-    res.json({ data: await safeUser(await getUser(u._id)) });
+    await event(req, "AUTH_USER_UPDATED", "Success", { userId: u.userId });
+    res.json({ data: await safeUser(await getUser(u.userId)) });
   });
   r.patch("/users/:id/mfa-policy", async (req,res)=>{
     if (!req.authCreatedAt || Date.now()-Date.parse(req.authCreatedAt)>600000) fail(403,"MFA_REAUTH","Sign in again before changing a user security policy");
     const u=await getUser(req.params.id);
     if (!req.body || Object.keys(req.body).length!==1) fail(400,"VALIDATION","Only required is accepted");
-    const {filter,update}=mfaPolicyUpdate(u,req.user._id,req.body.required);
+    const {filter,update}=mfaPolicyUpdate(u,req.user.userId,req.body.required);
     const result=await users.updateOne(filter,update);
     if(result.matchedCount!==1) fail(409,"MFA_STATE","User security state changed; reload and retry");
-    await revokeUser(u._id,false);
-    await event(req,"AUTH_MFA_POLICY_UPDATED","Success",{userId:u._id,required:req.body.required});
-    res.json({data:await safeUser(await getUser(u._id))});
+    await revokeUser(u.userId,false);
+    await event(req,"AUTH_MFA_POLICY_UPDATED","Success",{userId:u.userId,required:req.body.required});
+    res.json({data:await safeUser(await getUser(u.userId))});
   });
   r.patch("/users/:id/status", async (req, res) => {
     const u = await getUser(req.params.id),
       status = req.body.status;
     if (
       !["Active", "Suspended", "Disabled", "Pending"].includes(status) ||
-      u._id === req.user._id
+      u.userId === req.user.userId
     )
       fail(400, "VALIDATION", "Invalid status or self-modification");
     if (
       status === "Active" &&
       !u.passwordHash &&
-      !(await identities.countDocuments({ userId: u._id }))
+      !(await identities.countDocuments({ userId: u.userId }))
     )
       fail(400, "VALIDATION", "User has no credentials");
     await users.updateOne(
-      { _id: u._id },
+      { userId: u.userId },
       { $set: { status, updatedAt: now() } },
     );
-    if (status !== "Active") await revokeUser(u._id);
+    if (status !== "Active") await revokeUser(u.userId);
     await event(req, "AUTH_USER_STATUS", "Success", {
-      userId: u._id,
+      userId: u.userId,
       old: u.status,
       status,
     });
-    res.json({ data: await safeUser(await getUser(u._id)) });
+    res.json({ data: await safeUser(await getUser(u.userId)) });
   });
   r.put("/users/:id/roles", async (req, res) => {
     const u = await getUser(req.params.id),
       assigned = await validRoles(req.body.roles);
     if (
-      u._id === req.user._id ||
+      u.userId === req.user.userId ||
       assigned.includes("Customer") !== u.roles.includes("Customer")
     )
       fail(
@@ -203,15 +204,15 @@ export function mountAdmin(
         "Cannot change own roles or customer identity type",
       );
     await users.updateOne(
-      { _id: u._id },
+      { userId: u.userId },
       { $set: { roles: assigned, updatedAt: now() } },
     );
     await event(req, "AUTH_ROLE_ASSIGNMENT", "Success", {
-      userId: u._id,
+      userId: u.userId,
       old: u.roles,
       roles: assigned,
     });
-    res.json({ data: await safeUser(await getUser(u._id)) });
+    res.json({ data: await safeUser(await getUser(u.userId)) });
   });
   r.get("/roles", async (req, res) =>
     res.json({ data: await roles.find().toArray() }),

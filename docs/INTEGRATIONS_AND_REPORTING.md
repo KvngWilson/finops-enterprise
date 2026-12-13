@@ -2,7 +2,7 @@
 
 ## Architecture and data contract
 
-The existing Next.js/React UI, Express API, Mongo replica set and identity providers remain in place. The new `external-service` container is a Node HTTP simulator, not a bank or real payment processor. No real financial credentials or customer records should be used. `backend/src/routes/{integrations,reports}.js` exposes HTTP handlers; `backend/src/services/` contains integration, reporting, export and exact monetary calculations. `db.js` initializes integration indexes. The existing `initializeSecurity` routine updates the eight mandatory roles on startup. No new npm runtime dependency is introduced.
+The existing Next.js/React UI, Express API, Mongo replica set and identity providers remain in place. The new `external-service` container is an Express simulator, not a bank or real payment processor. No real financial credentials or customer records should be used. `backend/src/routes/{integrations,reports}.js` exposes HTTP handlers; `backend/src/services/` contains integration, reporting, export and exact monetary calculations. `db.js` initializes integration indexes. The existing `initializeSecurity` routine updates the eight mandatory roles on startup. Use the lockfiles in all three application directories.
 
 ```mermaid
 Browser -> Nginx :3128 -> Next.js :8080
@@ -23,8 +23,8 @@ Browser -> Nginx :3128 -> Next.js :8080
 
 ### Collections
 
-- `integrationConfigurations`: singleton `_id: external`, serviceName, baseUrl, timeout, authenticationType, enabled, updatedBy, createdAt, updatedAt. The backend seeds environment-derived defaults on startup, without overwriting an existing configuration.
-- `integrationLogs`: integrationId (UUID), operation, transactionId (existing UUID convention), externalReference, endpoint (template), method, status, httpStatus, responseTime (ms), requestData, responseData, errorMessage, createdAt (BSON Date). Indexes on integrationId and createdAt.
+- `integrationConfigurations`: singleton `_id: external`, serviceName, baseUrl, timeout, authenticationType, enabled, updatedBy (users ObjectId), createdAt, updatedAt. The backend seeds environment-derived defaults on startup, without overwriting an existing configuration.
+- `integrationLogs`: integrationId (UUID), operation, transactionId (transaction ObjectId), externalReference, endpoint (template), method, status, httpStatus, responseTime (ms), requestData, responseData, errorMessage, createdAt (BSON Date). Indexes on integrationId and createdAt.
 - `transactions`: additive external fields and temporary lease fields; historical data is preserved. Existing business IDs are UUID strings, not BSON ObjectIds. No duplicate reporting collections.
 - Existing `securityAuditEvents`: successful configuration changes and authorization failures are audited.
 
@@ -36,12 +36,13 @@ Overview availability and last check time represent the last recorded connection
 
 ### Simulator endpoints
 
-| Method | Path                | Notes                                                                                                       |
-| ------ | ------------------- | ----------------------------------------------------------------------------------------------------------- |
-| GET    | `/health`           | Liveness, unauthenticated                                                                                   |
-| GET    | `/accounts/:id`     | Validates simulated UUID; returns verified=true                                                             |
-| POST   | `/transactions`     | UUID transaction/account IDs, positive integer amountMinor, CAD/USD, Idempotency-Key equal to transactionId |
-| GET    | `/transactions/:id` | Retrieves previously submitted result by internal UUID                                                      |
+| Method | Path                           | Notes                                                                                                       |
+| ------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/health`                  | Liveness, unauthenticated                                                                                   |
+| POST   | `/api/accounts/verify`         | JSON body with accountId UUID; returns verified=true                                                        |
+| POST   | `/api/transactions`            | UUID transaction/account IDs, positive integer amountMinor, CAD/USD, Idempotency-Key equal to transactionId |
+| GET    | `/api/transactions/:id`        | Retrieves previously submitted result by internal UUID                                                      |
+| GET    | `/api/exchange-rates?base=CAD` | Simulated CAD or USD base. CAD 1 = USD 0.80. No ledger conversion.                                          |
 
 All non-health operations require Bearer credentials if the simulator environment specifies `EXTERNAL_API_KEY`. The simulator is single-replica, has no public host port and accepts synthetic account UUIDs; it does not check an actual bank account registry.
 
@@ -80,3 +81,7 @@ See [Testing](TESTING.md) and [Deployment](DEPLOYMENT.md) for regression command
 ## Cash flow calculation
 
 Financial cash flow includes only completed records from the report's existing filter and ownership scope, grouped by UTC processing month (creation month fallback for legacy records without a processing timestamp). Each currency is independent. Internal transfers contribute both sides when both accounts are in scope, so net flow is zero for those movements. CSV and PDF retain their existing contracts and branding.
+
+## Integration identifiers
+
+Configuration owners and linked transactions are stored as direct ObjectIds. The repository resolves public UUIDs for responses, history searches and exports. See the [identifier policy](IDENTIFIER_POLICY.md) for development initialization and validation.

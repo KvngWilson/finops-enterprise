@@ -57,15 +57,15 @@ A customer initiates an authorized transfer. The service captures a risk assessm
 
 ## Technology stack
 
-| Layer                      | Technology                                                        |
-| -------------------------- | ----------------------------------------------------------------- |
-| Web application            | Next.js 16, React 19, TypeScript 5.9                              |
-| API                        | Node.js 22, Express 5, ES modules                                 |
-| Application persistence    | MongoDB 7, official Node.js driver                                |
-| Identity                   | Express sessions, connect-mongo, JOSE, Keycloak 26.4, Google OIDC |
-| Identity provider database | PostgreSQL 16                                                     |
-| Networking and deployment  | NGINX, Docker Compose, Kubernetes and Kustomize                   |
-| Verification               | Node.js test runner, Vitest, React Testing Library, Playwright    |
+| Layer                      | Technology                                                                |
+| -------------------------- | ------------------------------------------------------------------------- |
+| Web application            | Next.js 16, React 19, TypeScript 5.9                                      |
+| API                        | Node.js 22, Express 5, ES modules                                         |
+| Application persistence    | MongoDB 7, Mongoose and the Node.js driver                                |
+| Identity                   | Express sessions, connect-mongo, JOSE, Keycloak 26.4, Google OIDC         |
+| Identity provider database | PostgreSQL 16                                                             |
+| Networking and deployment  | NGINX, Docker Compose, Kubernetes and Kustomize                           |
+| Verification               | Node.js test runner, Supertest, Vitest, React Testing Library, Playwright |
 
 ## Quick start
 

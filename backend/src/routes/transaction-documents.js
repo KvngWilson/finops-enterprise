@@ -17,7 +17,7 @@ export function mountTransactionDocuments(r) {
   r.post('/transactions/:id/documents', async (req,res) => {
     const transactionId = await load(req);
     const input = validateDocument(req.body);
-    const record = { ...input, transactionId, bytes:Buffer.byteLength(input.content,'utf8'), sha256:createHash('sha256').update(input.content).digest('hex'), uploadedBy:req.user._id, createdAt:new Date().toISOString() };
+    const record = { ...input, transactionId, bytes:Buffer.byteLength(input.content,'utf8'), sha256:createHash('sha256').update(input.content).digest('hex'), uploadedBy:req.user.userId, createdAt:new Date().toISOString() };
     try { await documents.insertOne(record); } catch(e) { if(e.code===11000) fail(409,'DOCUMENT_SLOT_USED','Attachment slot is already occupied'); throw e; }
     const {content,_id,...data} = record;
     res.status(201).json({data});
