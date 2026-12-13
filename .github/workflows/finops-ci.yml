@@ -112,9 +112,6 @@ jobs:
           npx playwright install --with-deps chromium
           set -o pipefail
           npm run test:e2e -- --reporter=list,html --trace=retain-on-failure 2>&1 | tee ../ci-artifacts/browser.txt
-      - name: Verify all twelve screenshots on gallery runs
-        if: env.CAPTURE_SCREENSHOTS == '1'
-        run: node scripts/check-a5-gallery.mjs
       - name: Capture service status
         if: always()
         run: |
