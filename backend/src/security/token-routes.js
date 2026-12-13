@@ -43,7 +43,7 @@ export function mountTokenRoutes(r, {
           return;
         }
         const u = await users.findOne(
-          { _id: row.userId, status: "Active" },
+          { userId: row.userId, status: "Active" },
           { session: s },
         );
         if (!u || !validAuthVersion(u, family)) return;
@@ -55,7 +55,7 @@ export function mountTokenRoutes(r, {
         output = {
           u,
           sid: row.family,
-          token: await issueRefresh(u._id, row.family, row.expiresAt, {
+          token: await issueRefresh(u.userId, row.family, row.expiresAt, {
             session: s,
           }),
         };
@@ -84,7 +84,7 @@ export function mountTokenRoutes(r, {
           { _id: row.family },
           { $set: { revoked: true } },
         );
-        req.user = await users.findOne({ _id: row.userId });
+        req.user = await users.findOne({ userId: row.userId });
         req.authMethod = "jwt";
         await event(req, "AUTH_LOGOUT");
       }

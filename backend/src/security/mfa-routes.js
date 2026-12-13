@@ -64,7 +64,7 @@ export function mountMfaRoutes(
       );
   }
   async function consumeFactor(u, code) {
-    const base = { _id: u._id, status: "Active", authVersion: authVersion(u) };
+    const base = { userId: u.userId, status: "Active", authVersion: authVersion(u) };
     const hash = recoveryHash(code);
     if (hash)
       return !!(
@@ -74,7 +74,7 @@ export function mountMfaRoutes(
         )
       ).modifiedCount;
     const counter = matchingCounter(
-      decryptSecret(u.mfa.encryptedSecret, u._id),
+      decryptSecret(u.mfa.encryptedSecret, u.userId),
       code,
       Date.now(),
       u.mfa.lastCounter,
@@ -98,7 +98,7 @@ export function mountMfaRoutes(
     const token = secret();
     await mfaChallenges.insertOne({
       _id: digest(token),
-      userId: u._id,
+      userId: u.userId,
       provider,
       authVersion: authVersion(u),
       expiresAt: date(300000),
@@ -145,7 +145,7 @@ export function mountMfaRoutes(
       );
     req.user = u;
     req.authMethod = challenge.provider;
-    await limitMfa(u._id);
+    await limitMfa(u.userId);
     if (!(await consumeFactor(u, req.body?.code))) {
       await event(req, "AUTH_MFA_FAILURE", "Failure");
       fail(401, "MFA_INVALID", "Invalid or already used verification code");
@@ -183,12 +183,12 @@ export function mountMfaRoutes(
       fail(403, "MFA_REAUTH", "Current password is incorrect");
     const key = newTotpSecret();
     await mfaEnrollments.replaceOne(
-      { _id: req.user._id },
+      { _id: req.user.userId },
       {
-        _id: req.user._id,
+        _id: req.user.userId,
         authId: req.authId,
         authVersion: authVersion(req.user),
-        encryptedSecret: encryptSecret(key, req.user._id),
+        encryptedSecret: encryptSecret(key, req.user.userId),
         expiresAt: date(600000),
       },
       { upsert: true },
@@ -204,9 +204,9 @@ export function mountMfaRoutes(
     await recentLogin(req);
     if (req.user.mfa)
       fail(409, "MFA_ENABLED", "Two-factor authentication is already enabled");
-    await limitMfa(req.user._id);
+    await limitMfa(req.user.userId);
     const filter = {
-      _id: req.user._id,
+      _id: req.user.userId,
       authId: req.authId,
       authVersion: authVersion(req.user),
       expiresAt: { $gt: now() },
@@ -214,7 +214,7 @@ export function mountMfaRoutes(
     const pending = await mfaEnrollments.findOne(filter);
     if (!pending) fail(400, "MFA_ENROLLMENT", "Start a new enrollment");
     const counter = matchingCounter(
-      decryptSecret(pending.encryptedSecret, req.user._id),
+      decryptSecret(pending.encryptedSecret, req.user.userId),
       req.body?.code,
     );
     if (counter === null) {
@@ -231,7 +231,7 @@ export function mountMfaRoutes(
     const codes = newRecoveryCodes();
     const changed = await users.updateOne(
       {
-        _id: req.user._id,
+        userId: req.user.userId,
         status: "Active",
         authVersion: authVersion(req.user),
         mfa: { $exists: false },
@@ -250,7 +250,7 @@ export function mountMfaRoutes(
     );
     if (!changed.modifiedCount)
       fail(409, "MFA_STATE", "Security settings changed. Sign in again.");
-    await revokeUser(req.user._id, false);
+    await revokeUser(req.user.userId, false);
     await event(req, "AUTH_MFA_ENABLED");
     res.json({ recoveryCodes: codes, signInRequired: true });
   });
@@ -259,14 +259,14 @@ export function mountMfaRoutes(
     if (req.user.mfaRequired) fail(403,"MFA_POLICY_REQUIRED","Your administrator requires two-factor authentication");
     if (!req.user.mfa)
       fail(409, "MFA_DISABLED", "Two-factor authentication is not enabled");
-    await limitMfa(req.user._id);
+    await limitMfa(req.user.userId);
     if (!(await consumeFactor(req.user, req.body?.code))) {
       await event(req, "AUTH_MFA_FAILURE", "Failure");
       fail(400, "MFA_INVALID", "Invalid or already used verification code");
     }
     const changed = await users.updateOne(
       {
-        _id: req.user._id,
+        userId: req.user.userId,
         status: "Active",
         authVersion: authVersion(req.user),
         mfa: { $exists: true },
@@ -276,7 +276,7 @@ export function mountMfaRoutes(
     );
     if (!changed.modifiedCount)
       fail(409, "MFA_STATE", "Security settings changed. Sign in again.");
-    await revokeUser(req.user._id, false);
+    await revokeUser(req.user.userId, false);
     await event(req, "AUTH_MFA_DISABLED");
     res.json({ signInRequired: true });
   });

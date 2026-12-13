@@ -1,4 +1,5 @@
-import {actorRef,transactionRef} from "../repositories/integration-refs.js";
+import { requireRef } from "../domain/identifiers.js";
+import { serializeIntegrationLog } from "../serializers/integration-log.js";
 import { integrationModels } from "../models/integration.js";
 import { randomUUID } from "node:crypto";
 import { db, transactions } from "../db.js";
@@ -73,7 +74,7 @@ export async function saveConfiguration(b, user) {
   await integrationModels().Configuration.updateOne(
     { _id: "external" },
     {
-      $set: { ...settings, updatedBy: await actorRef(user), updatedByUuid: user, updatedAt: new Date() },
+      $set: { ...settings, updatedBy: requireRef(user), updatedAt: new Date() },
       $setOnInsert: { createdAt: new Date() },
     },
     { upsert: true, runValidators: true },
@@ -111,9 +112,11 @@ export async function externalRequest(
   endpoint,
   method = "GET",
   body,
-  tx,
+  transaction,
   override,
 ) {
+  const tx = transaction?.transactionId;
+  const transactionId = transaction ? requireRef(transaction._id) : null;
   const accountId = operation === "VerifyAccount" ? body.accountId : null;
   const raw = override || (await configuration());
   const config = validateConfiguration(
@@ -189,13 +192,12 @@ export async function externalRequest(
           : "External connection failed";
   } finally {
     log.responseTime = Date.now() - start;
-    await integrationModels().Log.create({ ...log, transactionUuid: tx || null,
-      transactionId: tx ? await transactionRef(tx) : null });
+    await integrationModels().Log.create({ ...log, transactionId });
   }
   return {
     ok: log.status === "Success",
     data: result,
-    log: { ...log, _id: undefined },
+    log: serializeIntegrationLog(log),
   };
 }
 export async function dispatchExternal(t) {
@@ -247,7 +249,7 @@ export async function dispatchExternal(t) {
       "/api/accounts/verify",
       "POST",
       { accountId: t.sourceAccountId },
-      t.transactionId,
+      claimed,
     );
     const b = a.ok
       ? await externalRequest(
@@ -255,7 +257,7 @@ export async function dispatchExternal(t) {
           "/api/accounts/verify",
           "POST",
           { accountId: t.destinationAccountId },
-          t.transactionId,
+          claimed,
         )
       : a;
     if (b.ok)
@@ -273,7 +275,7 @@ export async function dispatchExternal(t) {
           "/api/transactions",
           "POST",
           body,
-          t.transactionId,
+          claimed,
         )
       : b;
     const patch = {
@@ -311,7 +313,7 @@ export async function verifyStatus(transactionId) {
     "/api/transactions/" + transactionId,
     "GET",
     undefined,
-    transactionId,
+    t,
   );
   if (r.ok)
     await transactions.updateOne(

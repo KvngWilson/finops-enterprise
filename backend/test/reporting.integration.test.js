@@ -185,7 +185,7 @@ test(
         ["auditor@analytics.example", ["Auditor"]],
       ])
         await db.collection("users").insertOne({
-          _id: randomUUID(),
+          userId: randomUUID(),
           email: email.trim().toLowerCase(),
           roles,
           customerId,
@@ -239,14 +239,26 @@ test(
       const completed = await processTransfer(t.transactionId);
       assert.equal(completed.status, "Completed");
       assert.equal(completed.externalStatus, "Completed");
-      const savedLog = await db.collection("integrationLogs").findOne({transactionUuid:t.transactionId, operation:"SubmitTransaction"});
+      const tx = await db.collection("transactions").findOne({transactionId:t.transactionId});
+      const savedLog = await db.collection("integrationLogs").findOne({transactionId:tx._id, operation:"SubmitTransaction"});
       const linked = await db.collection("transactions").findOne({_id:savedLog.transactionId});
       assert.equal(linked.transactionId,t.transactionId);
       assert.equal(savedLog.transactionId._bsontype,"ObjectId");
       const savedConfig = await db.collection("integrationConfigurations").findOne({_id:"external"});
       assert.equal(savedConfig.updatedBy._bsontype,"ObjectId");
-      const actor = await db.collection("integrationActors").findOne({_id:savedConfig.updatedBy});
-      assert.equal(actor.userId,savedConfig.updatedByUuid);
+      const actor = await db.collection("users").findOne({_id:savedConfig.updatedBy});
+      assert.equal(actor.email,process.env.BOOTSTRAP_ADMIN_EMAIL);
+      assert.ok(!("updatedByUuid" in savedConfig));
+      assert.ok(!("transactionUuid" in savedLog));
+      const settings = await call("/integrations/configuration", admin);
+      assert.equal(settings.data.data.updatedBy,actor.userId);
+      const hits = await call("/integrations/history?search="+t.transactionId,admin);
+      assert.ok(hits.data.data.length > 0);
+      assert.ok(hits.data.data.every(row=>row.transactionId===t.transactionId));
+      const detail = await call("/integrations/history/"+savedLog.integrationId,admin);
+      assert.equal(detail.data.data.transactionId,t.transactionId);
+      const report = await call("/reports/integrations",admin);
+      assert.ok(report.data.data.rows.some(row=>row.transactionId===t.transactionId));
       const again = await processTransfer(t.transactionId);
       assert.equal(
         again.externalTransactionId,
@@ -254,7 +266,7 @@ test(
       );
       assert.equal(
         await db.collection("integrationLogs").countDocuments({
-          transactionUuid: t.transactionId,
+          transactionId: tx._id,
           operation: "SubmitTransaction",
         }),
         1,
@@ -285,7 +297,7 @@ test(
       assert.equal(
         await db
           .collection("integrationLogs")
-          .countDocuments({ transactionUuid: high.transactionId }),
+          .countDocuments({ transactionId: (await db.collection("transactions").findOne({transactionId:high.transactionId}))._id }),
         0,
       );
       const { record: usd } = await initiate(

@@ -1,7 +1,8 @@
-import { publicLog } from "../repositories/integration-refs.js";
+import { logRows } from "../repositories/integration-repository.js";
+import { serializeIntegrationLog } from "../serializers/integration-log.js";
 import { db, accounts, transactions, clients } from "../db.js";
 import { fail, metadata, id } from "../domain.js";
-import { logs, dateFilter } from "./integration.js";
+import { dateFilter } from "./integration.js";
 export const reportTypes = [
   "financial",
   "transactions",
@@ -86,7 +87,6 @@ const clientKeys = [
   "createdAt",
 ];
 const integrationKeys = [
-  "transactionUuid",
   "integrationId",
   "operation",
   "transactionId",
@@ -202,7 +202,7 @@ export async function report(type, q, req) {
       ...(q.status ? { status: q.status } : {}),
       ...(q.operation ? { operation: q.operation } : {}),
     };
-    const rows = (await read(logs, f, integrationKeys)).map(publicLog);
+    const rows = (await logRows(f, [{$project:projection(integrationKeys)},{$sort:{createdAt:-1}}]).toArray()).map(serializeIntegrationLog);
     const successful = rows.filter((r) => r.status === "Success").length;
     return {
       type,
@@ -268,9 +268,7 @@ export async function report(type, q, req) {
       },
       distribution: group(tx, "status"),
       trend: trend(tx),
-      ...(type === "financial"
-        ? { cashFlow: cashFlowSeries(tx, scoped ? ids : null) }
-        : {}),
+      ...(type === "financial" ? { cashFlow: cashFlowSeries(tx, scoped ? ids : null) } : {}),
       rows,
     };
   }

@@ -9,6 +9,16 @@ export const clients = db.collection("clients"),
   transactions = db.collection("transactions");
 export async function connect() {
   await client.connect();
+  for (const [name, field] of [
+    ["integrationConfigurations", "updatedBy"],
+    ["integrationLogs", "transactionId"],
+  ]) {
+    const invalid = await db.collection(name).findOne(
+      { $expr: { $not: [{ $in: [{ $type: "$" + field }, ["objectId", "null", "missing"]] }] } },
+      { projection: { _id: 1 } },
+    );
+    if (invalid) throw Error("Invalid " + name + "." + field + ". Select a fresh development database.");
+  }
   for (const [c, keys] of [
     [clients, ["clientId", "registrationNumber"]],
     [accounts, ["accountId", "accountNumber"]],

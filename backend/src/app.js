@@ -294,7 +294,7 @@ export function createApp() {
     const { record, replayed } = await initiate(
       req.body,
       req.get("Idempotency-Key"),
-      req.user._id,
+      req.user.userId,
     );
     res.location(`/api/v1/transactions/${record.transactionId}`);
     send(res, publicTx(record), replayed ? 200 : 201);
@@ -378,7 +378,7 @@ export function createApp() {
   const riskAlerts = createRiskAlerts(db);
   r.get("/risk/analytics", async (req,res)=>send(res,await riskAlerts.analytics()));
   r.get("/risk/alerts", async (req,res)=>send(res,await riskAlerts.recent()));
-  r.post("/risk/alerts/:id/acknowledge", async (req,res)=>{fields(req.body,[]);send(res,await riskAlerts.acknowledge(req.params.id,req.user._id));});
+  r.post("/risk/alerts/:id/acknowledge", async (req,res)=>{fields(req.body,[]);send(res,await riskAlerts.acknowledge(req.params.id,req.user.userId));});
   r.post("/risk/preview", async (req,res) => send(res,await risk.previewTransfer(req.body)));
   r.get("/risk-assessments", async (req, res) =>
     res.json(await risk.listAssessments(req.query)),
@@ -390,8 +390,8 @@ export function createApp() {
     send(res, await risk.dashboard()),
   );
   const approvalPolicyService = createApprovalPolicyService(db);
-  r.post("/approvals/policies", async(req,res)=>send(res,await approvalPolicyService.create(req.body,req.user._id),201));
-  r.post("/approvals/policies/:id/activate", async(req,res)=>{fields(req.body,[]);send(res,await approvalPolicyService.activate(id(req.params.id),req.user._id));});
+  r.post("/approvals/policies", async(req,res)=>send(res,await approvalPolicyService.create(req.body,req.user.userId),201));
+  r.post("/approvals/policies/:id/activate", async(req,res)=>{fields(req.body,[]);send(res,await approvalPolicyService.activate(id(req.params.id),req.user.userId));});
   r.get("/approvals/policies", async (req,res)=>send(res,await risk.listApprovalPolicies()));
   r.get("/approval-workflows", async (req, res) =>
     res.json(await risk.listWorkflows(req.query)),

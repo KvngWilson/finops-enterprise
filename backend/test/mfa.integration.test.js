@@ -95,7 +95,7 @@ test(
       assert.equal(enrolled.status, 200);
       const recovery = enrolled.body.recoveryCodes;
       assert.equal(recovery.length, 10);
-      const stored = await users.findOne({ _id: a.body.user.id });
+      const stored = await users.findOne({ userId: a.body.user.id });
       assert.equal(stored.mfa.recoveryHashes.length, 10);
       assert.ok(!JSON.stringify(stored).includes(seed));
       assert.ok(!JSON.stringify(stored).includes(recovery[0]));

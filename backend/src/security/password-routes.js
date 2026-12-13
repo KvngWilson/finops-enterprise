@@ -26,7 +26,7 @@ export function mountPasswordRoutes(r, {
       return deny(req);
     }
     await users.updateOne(
-      { _id: req.user._id },
+      { userId: req.user.userId },
       {
         $set: {
           passwordHash: await hashPassword(req.body.password),
@@ -35,7 +35,7 @@ export function mountPasswordRoutes(r, {
         },
       },
     );
-    await revokeUser(req.user._id, false);
+    await revokeUser(req.user.userId, false);
     await event(req, "AUTH_PASSWORD_CHANGE");
     res.sendStatus(204);
   });
@@ -51,7 +51,7 @@ export function mountPasswordRoutes(r, {
       const token = secret();
       await resets.insertOne({
         _id: digest(token),
-        userId: u._id,
+        userId: u.userId,
         kind: "reset",
         expiresAt: date(1800000),
       });
@@ -90,7 +90,7 @@ export function mountPasswordRoutes(r, {
         );
         if (!row) fail(400, "INVALID_TOKEN", "Invalid or expired token");
         const update = await users.updateOne(
-          { _id: row.userId, status: kind === "invite" ? "Pending" : "Active" },
+          { userId: row.userId, status: kind === "invite" ? "Pending" : "Active" },
           {
             $set: {
               passwordHash,

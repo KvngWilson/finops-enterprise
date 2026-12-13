@@ -1,4 +1,6 @@
-import { publicLog } from "../repositories/integration-refs.js";
+import { publicConfiguration, history, logRows } from "../repositories/integration-repository.js";
+import { serializeConfiguration } from "../serializers/integration-configuration.js";
+import { serializeIntegrationLog } from "../serializers/integration-log.js";
 import {
   configuration,
   saveConfiguration,
@@ -18,15 +20,14 @@ const operations = [
   "VerifyStatus",
 ];
 export function mountIntegrations(r) {
+  const settings = async () => serializeConfiguration(await publicConfiguration() ?? await configuration());
   const send = (res, data) => res.json({ data });
   r.get("/integrations/overview", async (req, res) => {
     const c = await configuration(),
       stats = await integrationStats();
-    const recent = await logs
-      .find({}, { projection: { _id: 0, requestData: 0, responseData: 0 } })
-      .sort({ createdAt: -1 })
-      .limit(10)
-      .toArray();
+    const recent = await logRows({}, [
+      {$sort:{createdAt:-1}},{$limit:10},{$project:{_id:0,requestData:0,responseData:0}}
+    ]).toArray();
     const last = await logs.findOne(
       { operation: "TestConnection" },
       { sort: { createdAt: -1 } },
@@ -53,11 +54,11 @@ export function mountIntegrations(r) {
             ? "Available (last check)"
             : "Unavailable (last check)"
           : "Not tested",
-      recent: recent.map(publicLog),
+      recent: recent.map(serializeIntegrationLog),
     });
   });
   r.get("/integrations/configuration", async (req, res) =>
-    send(res, await configuration()),
+    send(res, await settings()),
   );
   r.put("/integrations/configuration", async (req, res) => {
     const c = await saveConfiguration(req.body, req.user._id);
@@ -68,7 +69,7 @@ export function mountIntegrations(r) {
       enabled: c.enabled,
       authenticationType: c.authenticationType,
     });
-    send(res, c);
+    send(res, await settings());
   });
   r.post("/integrations/test", async (req, res) => {
     const c = Object.keys(req.body || {}).length
@@ -91,11 +92,10 @@ export function mountIntegrations(r) {
   r.post("/integrations/verify-account/:id", async (req, res) =>
     send(
       res,
-      (
-        await externalRequest("VerifyAccount", "/api/accounts/verify", "POST", {
-          accountId: id(req.params.id),
-        })
-      ).log,
+      (await externalRequest("VerifyAccount", "/api/accounts/verify", "POST", {
+        accountId: id(req.params.id),
+      }))
+        .log,
     ),
   );
   r.post("/integrations/verify-status/:id", async (req, res) =>
@@ -114,19 +114,13 @@ export function mountIntegrations(r) {
         fail(400, "VALIDATION", "Invalid status");
       f.status = q.status;
     }
+    let search;
     if (q.search) {
       if (q.search.length > 100) fail(400, "VALIDATION", "Search too long");
-      const re = {
+      search = {
         $regex: q.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
         $options: "i",
       };
-      f.$or = [
-        "integrationId",
-        "transactionId",
-        "transactionUuid",
-        "externalReference",
-        "operation",
-      ].map((k) => ({ [k]: re }));
     }
     const page = Number(q.page || 1),
       pageSize = Number(q.pageSize || 10);
@@ -139,17 +133,9 @@ export function mountIntegrations(r) {
       !Number.isSafeInteger((page - 1) * pageSize)
     )
       fail(400, "VALIDATION", "Invalid pagination");
-    const [total, data] = await Promise.all([
-      logs.countDocuments(f),
-      logs
-        .find(f, { projection: { _id: 0, requestData: 0, responseData: 0 } })
-        .sort({ createdAt: -1, integrationId: 1 })
-        .skip((page - 1) * pageSize)
-        .limit(pageSize)
-        .toArray(),
-    ]);
+    const {total,data} = await history(f,search,page,pageSize);
     res.json({
-      data: data.map(publicLog),
+      data: data.map(serializeIntegrationLog),
       pagination: {
         page,
         pageSize,
@@ -159,11 +145,8 @@ export function mountIntegrations(r) {
     });
   });
   r.get("/integrations/history/:id", async (req, res) => {
-    const row = await logs.findOne(
-      { integrationId: id(req.params.id) },
-      { projection: { _id: 0 } },
-    );
+    const row = await logRows({integrationId:id(req.params.id)}).next();
     if (!row) fail(404, "NOT_FOUND", "Integration not found");
-    send(res, publicLog(row));
+    send(res, serializeIntegrationLog(row));
   });
 }

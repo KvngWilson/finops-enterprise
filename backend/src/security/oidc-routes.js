@@ -57,7 +57,7 @@ export function mountOidcRoutes(r, {
         state,
         nonce,
         verifier,
-        linkUser: link ? req.user._id : null,
+        linkUser: link ? req.user.userId : null,
         expires: Date.now() + 300000,
       };
       await save(req);
@@ -180,7 +180,7 @@ export function mountOidcRoutes(r, {
     if (!req.user.passwordHash)
       fail(409, "LAST_CREDENTIAL", "Set a local password before unlinking");
     await identities.deleteOne({
-      userId: req.user._id,
+      userId: req.user.userId,
       provider: req.params.provider,
     });
     await event(req, "AUTH_IDENTITY_UNLINKED", "Success", {

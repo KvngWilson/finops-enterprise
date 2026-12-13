@@ -21,7 +21,7 @@ export function mountRiskCases(app, {
     has(req, "risk.cases.assign")
       ? {}
       : has(req, "risk.cases.manage")
-        ? { assignedUserId: req.user._id }
+        ? { assignedUserId: req.user.userId }
         : null;
   router.get("/", async (req, res) => {
     const f = assignedFilter(req);
@@ -61,7 +61,7 @@ export function mountRiskCases(app, {
     if (!["Open", "Investigating", "Resolved"].includes(status))
       fail(400, "VALIDATION", "Invalid case status");
     const record = await cases.findOneAndUpdate(
-      { _id: req.params.id, assignedUserId: req.user._id },
+      { _id: req.params.id, assignedUserId: req.user.userId },
       {
         $set: {
           status,

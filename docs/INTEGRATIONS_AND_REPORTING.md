@@ -23,8 +23,8 @@ Browser -> Nginx :3128 -> Next.js :8080
 
 ### Collections
 
-- `integrationConfigurations`: singleton `_id: external`, serviceName, baseUrl, timeout, authenticationType, enabled, updatedBy (integrationActors ObjectId), updatedByUuid, createdAt, updatedAt. The backend seeds environment-derived defaults on startup, without overwriting an existing configuration.
-- `integrationLogs`: integrationId (UUID), operation, transactionId (transaction ObjectId), transactionUuid (public ID), externalReference, endpoint (template), method, status, httpStatus, responseTime (ms), requestData, responseData, errorMessage, createdAt (BSON Date). Indexes on integrationId and createdAt.
+- `integrationConfigurations`: singleton `_id: external`, serviceName, baseUrl, timeout, authenticationType, enabled, updatedBy (users ObjectId), createdAt, updatedAt. The backend seeds environment-derived defaults on startup, without overwriting an existing configuration.
+- `integrationLogs`: integrationId (UUID), operation, transactionId (transaction ObjectId), externalReference, endpoint (template), method, status, httpStatus, responseTime (ms), requestData, responseData, errorMessage, createdAt (BSON Date). Indexes on integrationId and createdAt.
 - `transactions`: additive external fields and temporary lease fields; historical data is preserved. Existing business IDs are UUID strings, not BSON ObjectIds. No duplicate reporting collections.
 - Existing `securityAuditEvents`: successful configuration changes and authorization failures are audited.
 
@@ -81,3 +81,7 @@ See [Testing](TESTING.md) and [Deployment](DEPLOYMENT.md) for regression command
 ## Cash flow calculation
 
 Financial cash flow includes only completed records from the report's existing filter and ownership scope, grouped by UTC processing month (creation month fallback for legacy records without a processing timestamp). Each currency is independent. Internal transfers contribute both sides when both accounts are in scope, so net flow is zero for those movements. CSV and PDF retain their existing contracts and branding.
+
+## Integration identifiers
+
+Configuration owners and linked transactions are stored as direct ObjectIds. The repository resolves public UUIDs for responses, history searches and exports. See the [identifier policy](IDENTIFIER_POLICY.md) for development initialization and validation.

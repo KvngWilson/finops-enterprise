@@ -68,7 +68,7 @@ test(
       };
       await db.collection("users").insertMany([
         {
-          _id: randomUUID(),
+          userId: randomUUID(),
           email: "cus@test.example",
           status: "Active",
           roles: ["Customer"],
@@ -76,7 +76,7 @@ test(
           passwordHash: await hashPassword("TestPassword123!"),
         },
         {
-          _id: randomUUID(),
+          userId: randomUUID(),
           email: "mgr@test.example",
           status: "Active",
           roles: ["Manager"],

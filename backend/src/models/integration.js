@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import { client, db } from "../db.js";
 
+import { isUuid, requireRef } from "../domain/identifiers.js";
+
 const { Schema } = mongoose;
 const options = {
   versionKey: false,
@@ -9,7 +11,13 @@ const options = {
   autoCreate: false,
   minimize: false,
 };
-const configSchema = new Schema(
+const reference = () => ({
+  type: Schema.Types.ObjectId,
+  default: null,
+  cast: value => value == null ? null : requireRef(value),
+});
+
+export const configSchema = new Schema(
   {
     _id: String,
     serviceName: { type: String, required: true },
@@ -17,19 +25,17 @@ const configSchema = new Schema(
     timeout: { type: Number, min: 100, max: 30000 },
     authenticationType: { type: String, enum: ["Bearer", "None"] },
     enabled: Boolean,
-    updatedBy: Schema.Types.ObjectId,
-    updatedByUuid: String,
+    updatedBy: reference(),
     updatedAt: Date,
     createdAt: Date,
   },
   options,
 );
-const logSchema = new Schema(
+export const logSchema = new Schema(
   {
-    integrationId: { type: String, required: true },
+    integrationId: { type: String, required: true, validate: isUuid, immutable: true },
     operation: { type: String, required: true },
-    transactionId: Schema.Types.ObjectId,
-    transactionUuid: String,
+    transactionId: reference(),
     externalReference: String,
     endpoint: String,
     method: String,
