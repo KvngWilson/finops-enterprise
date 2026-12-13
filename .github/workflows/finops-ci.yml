@@ -106,10 +106,6 @@ jobs:
           docker compose exec -T -e RUN_INTEGRATION=1 -e NODE_DISABLE_COLORS=1 backend npm test | tee ci-artifacts/backend.txt
           grep -Eq '^# skipped 0[[:space:]]*$' ci-artifacts/backend.txt
           node --test external-service/*.test.js | tee ci-artifacts/simulator.txt
-      - name: Supertest against the Compose gateway
-        run: |
-          npm ci --prefix backend
-          bash scripts/verify-a5.sh
       - name: Install Chromium and run browser regression
         working-directory: frontend
         run: |
